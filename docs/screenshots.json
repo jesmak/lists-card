@@ -1,0 +1,527 @@
+{
+    "clock": "2026-11-12T09:30:00+02:00",
+    "states": {
+        "sensor.chores": {
+            "state": "3",
+            "attributes": {
+                "friendly_name": "Chores",
+                "icon": "mdi:broom",
+                "tasks": [
+                    {
+                        "title": "Water the plants",
+                        "icon": "🌿",
+                        "due": "2026-11-09",
+                        "who": "Maija"
+                    },
+                    {
+                        "title": "Take out the recycling",
+                        "icon": "♻️",
+                        "due": "2026-11-11",
+                        "who": "Matti"
+                    },
+                    {
+                        "title": "Vacuum the living room",
+                        "icon": "🧹",
+                        "due": "2026-11-12",
+                        "who": "Maija"
+                    },
+                    {
+                        "title": "Change the sheets",
+                        "icon": "🛏️",
+                        "due": "2026-11-14",
+                        "who": "Matti"
+                    },
+                    {
+                        "title": "Clean the sauna",
+                        "icon": "🧼",
+                        "due": "2026-11-17",
+                        "who": "Maija"
+                    },
+                    {
+                        "title": "Wash the windows",
+                        "icon": "🪟",
+                        "due": "2026-11-30",
+                        "who": "Matti"
+                    }
+                ]
+            }
+        },
+        "sensor.town_notices": {
+            "state": "5",
+            "attributes": {
+                "friendly_name": "Town notices",
+                "icon": "mdi:bullhorn-outline",
+                "notices": [
+                    {
+                        "id": "n1",
+                        "title": "Mill Bridge closed for repairs",
+                        "from": "2026-11-10",
+                        "to": "2026-11-13",
+                        "text": "<p>Mill Bridge is closed to cars from Tuesday to Friday.</p><p>Walkers and cyclists get across on the north side. Buses 4 and 7 go round by Station Road and skip the stops at the bridge.</p>",
+                        "url": "https://example.com/notices/n1"
+                    },
+                    {
+                        "id": "n2",
+                        "title": "Water supply interrupted on Lake Road",
+                        "from": "2026-11-19",
+                        "text": "<p>The water is off on Lake Road from 9 to 14 while a valve is replaced. Fill a few bottles the evening before.</p>",
+                        "url": "https://example.com/notices/n2"
+                    },
+                    {
+                        "id": "n3",
+                        "title": "Christmas market in the old town square",
+                        "from": "2026-12-11",
+                        "to": "2026-12-13",
+                        "text": "<p>Forty stalls, a choir on Saturday at 15 and the square closed to cars for all three days.</p>",
+                        "url": "https://example.com/notices/n3"
+                    },
+                    {
+                        "id": "n4",
+                        "title": "Autumn fair at the harbour",
+                        "from": "2026-10-30",
+                        "to": "2026-11-01",
+                        "text": "<p>Harbour Street was closed to cars for the weekend of the fair.</p>",
+                        "url": "https://example.com/notices/n4"
+                    },
+                    {
+                        "id": "n5",
+                        "title": "Recycling station at the harbour reopened",
+                        "from": "2025-12-15",
+                        "text": "<p>The renovated station takes glass, metal, cardboard and small electronics.</p>"
+                    }
+                ]
+            }
+        },
+        "todo.upkeep": {
+            "state": "4",
+            "attributes": {
+                "friendly_name": "Upkeep",
+                "icon": "mdi:wrench-clock",
+                "supported_features": 127
+            }
+        },
+        "sensor.road_works": {
+            "state": "3",
+            "attributes": {
+                "friendly_name": "Road works",
+                "answer": {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "attributes": {
+                                "name": "Resurfacing on Station Road",
+                                "description": "One lane open, with traffic lights at both ends.",
+                                "starts": "2026-11-02",
+                                "ends": "2026-11-20"
+                            }
+                        },
+                        {
+                            "attributes": {
+                                "name": "New water main on Birch Street",
+                                "description": "Closed between Mill Street and the school. The detour is signposted.",
+                                "starts": "2026-11-16",
+                                "ends": "2026-12-04"
+                            }
+                        },
+                        {
+                            "attributes": {
+                                "name": "Bridge railing repairs",
+                                "description": "The pavement on the east side was closed.",
+                                "starts": "2026-10-12",
+                                "ends": "2026-11-06"
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        "sensor.shopping_list": {
+            "state": "6",
+            "attributes": {
+                "friendly_name": "Shopping list",
+                "items": [
+                    {
+                        "name": "Milk",
+                        "shop": "Grocery"
+                    },
+                    {
+                        "name": "Rye bread",
+                        "shop": "Grocery"
+                    },
+                    {
+                        "name": "Light bulbs, E27",
+                        "shop": "Hardware store"
+                    },
+                    {
+                        "name": "Oat flakes",
+                        "shop": "Grocery"
+                    },
+                    {
+                        "name": "Wood screws, 4 × 40",
+                        "shop": "Hardware store"
+                    },
+                    {
+                        "name": "Stamps"
+                    }
+                ]
+            }
+        },
+        "calendar.family": {
+            "state": "off",
+            "attributes": {
+                "friendly_name": "Family"
+            }
+        },
+        "calendar.holidays": {
+            "state": "off",
+            "attributes": {
+                "friendly_name": "Holidays"
+            }
+        }
+    },
+    "shots": [
+        {
+            "name": "tasks",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Home",
+                "icon": "mdi:checkbox-marked-circle-outline",
+                "lists": [
+                    {
+                        "entity": "sensor.chores",
+                        "attribute": "tasks",
+                        "fields": {
+                            "start": "due",
+                            "label": "who"
+                        },
+                        "before": {
+                            "name": "Late",
+                            "tone": "warning",
+                            "farthest_first": true
+                        },
+                        "now": {
+                            "name": "Today",
+                            "tone": "highlight"
+                        },
+                        "after": {
+                            "name": "Coming",
+                            "days": 7
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "name": "notices",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Riverside",
+                "icon": "mdi:bullhorn-outline",
+                "layout": "timeline",
+                "lists": [
+                    {
+                        "entity": "sensor.town_notices",
+                        "attribute": "notices",
+                        "fields": {
+                            "start": "from",
+                            "end": "to",
+                            "link": "url"
+                        },
+                        "order": ["now", "after", "before"],
+                        "now": {
+                            "name": "Going on",
+                            "tone": "highlight"
+                        },
+                        "before": {
+                            "name": "Over",
+                            "tone": "dimmed"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "name": "folded",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Riverside",
+                "icon": "mdi:bullhorn-outline",
+                "text": "fold",
+                "headings": "fold",
+                "lists": [
+                    {
+                        "entity": "sensor.town_notices",
+                        "attribute": "notices",
+                        "fields": {
+                            "start": "from",
+                            "end": "to",
+                            "link": "url"
+                        },
+                        "order": ["now", "after", "before"],
+                        "now": {
+                            "name": "Going on",
+                            "tone": "highlight"
+                        },
+                        "before": {
+                            "name": "Over",
+                            "tone": "dimmed"
+                        },
+                        "limit": 4
+                    }
+                ]
+            }
+        },
+        {
+            "name": "several",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Riverside",
+                "icon": "mdi:format-list-bulleted",
+                "text": "fold",
+                "lists": [
+                    {
+                        "entity": "sensor.chores",
+                        "attribute": "tasks",
+                        "name": "Home",
+                        "fields": {
+                            "start": "due",
+                            "label": "who"
+                        },
+                        "before": {
+                            "tone": "warning",
+                            "farthest_first": true
+                        },
+                        "now": {
+                            "tone": "highlight"
+                        },
+                        "after": {
+                            "days": 7
+                        }
+                    },
+                    {
+                        "entity": "sensor.town_notices",
+                        "attribute": "notices",
+                        "name": "Town",
+                        "fields": {
+                            "start": "from",
+                            "end": "to",
+                            "link": "url"
+                        },
+                        "order": ["now", "after"],
+                        "now": {
+                            "tone": "highlight"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "name": "todo",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Upkeep",
+                "icon": "mdi:wrench-clock",
+                "lists": [
+                    {
+                        "entity": "todo.upkeep",
+                        "before": {
+                            "name": "Late",
+                            "tone": "warning",
+                            "farthest_first": true
+                        },
+                        "now": {
+                            "name": "Today",
+                            "tone": "highlight"
+                        },
+                        "done": {
+                            "days": 7
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "name": "road-works",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Road works",
+                "lists": [
+                    {
+                        "entity": "sensor.road_works",
+                        "attribute": "answer",
+                        "path": "features",
+                        "fields": {
+                            "title": "attributes.name",
+                            "text": "attributes.description",
+                            "start": "attributes.starts",
+                            "end": "attributes.ends"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "name": "shopping",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Shopping",
+                "text": "full",
+                "lists": [
+                    {
+                        "entity": "sensor.shopping_list",
+                        "attribute": "items",
+                        "group": "key",
+                        "fields": {
+                            "title": "name",
+                            "group": "shop"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "name": "calendar",
+            "width": 480,
+            "card": {
+                "type": "custom:lists-card",
+                "title": "Calendar",
+                "icon": "mdi:calendar",
+                "layout": "timeline",
+                "lists": [
+                    {
+                        "entity": "calendar.family",
+                        "entities": [
+                            {
+                                "entity": "calendar.holidays",
+                                "color": "red"
+                            }
+                        ],
+                        "now": {
+                            "name": "Today",
+                            "tone": "highlight"
+                        },
+                        "after": {
+                            "name": "Coming"
+                        }
+                    }
+                ]
+            }
+        }
+    ],
+    "commands": {
+        "todo/item/subscribe": [
+            {
+                "with": {
+                    "entity_id": "todo.upkeep"
+                },
+                "result": null,
+                "event": {
+                    "items": [
+                        {
+                            "uid": "u1",
+                            "summary": "Clean the gutters",
+                            "status": "needs_action",
+                            "due": "2026-11-08",
+                            "description": "The downpipe by the porch overflowed in the last rain. Check it while up there."
+                        },
+                        {
+                            "uid": "u2",
+                            "summary": "Replace the smoke alarm battery",
+                            "status": "needs_action",
+                            "due": "2026-11-10"
+                        },
+                        {
+                            "uid": "u3",
+                            "summary": "Bleed the radiators",
+                            "status": "needs_action"
+                        },
+                        {
+                            "uid": "u4",
+                            "summary": "Check the tyre pressure",
+                            "status": "needs_action",
+                            "due": "2026-11-15"
+                        },
+                        {
+                            "uid": "u5",
+                            "summary": "Defrost the freezer",
+                            "status": "completed",
+                            "completed": "2026-11-11T16:20:00+00:00"
+                        },
+                        {
+                            "uid": "u6",
+                            "summary": "Change the ventilation filter",
+                            "status": "completed",
+                            "completed": "2026-11-07T08:05:00+00:00"
+                        }
+                    ]
+                }
+            }
+        ],
+        "calendar/event/subscribe": [
+            {
+                "with": {
+                    "entity_id": "calendar.family"
+                },
+                "result": null,
+                "event": {
+                    "events": [
+                        {
+                            "summary": "Choir rehearsal",
+                            "start": "2026-11-12T18:00:00+02:00",
+                            "end": "2026-11-12T19:30:00+02:00",
+                            "location": "Riverside church",
+                            "uid": "c1",
+                            "recurrence_id": "20261112T180000"
+                        },
+                        {
+                            "summary": "Dentist",
+                            "start": "2026-11-16T08:15:00+02:00",
+                            "end": "2026-11-16T09:00:00+02:00",
+                            "uid": "d1"
+                        },
+                        {
+                            "summary": "Choir rehearsal",
+                            "start": "2026-11-19T18:00:00+02:00",
+                            "end": "2026-11-19T19:30:00+02:00",
+                            "location": "Riverside church",
+                            "uid": "c1",
+                            "recurrence_id": "20261119T180000"
+                        },
+                        {
+                            "summary": "Cabin weekend",
+                            "start": "2026-11-27",
+                            "end": "2026-11-30",
+                            "description": "Take the sauna towels and the long johns.",
+                            "uid": "w1",
+                            "all_day": true
+                        }
+                    ]
+                }
+            },
+            {
+                "with": {
+                    "entity_id": "calendar.holidays"
+                },
+                "result": null,
+                "event": {
+                    "events": [
+                        {
+                            "summary": "Independence Day",
+                            "start": "2026-12-06",
+                            "end": "2026-12-07",
+                            "uid": "h1",
+                            "all_day": true
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+}
