@@ -2134,6 +2134,10 @@ var TODO_PREFIX = "todo ";
 var todoKey = (entity) => `${TODO_PREFIX}${entity}`;
 var calendarKey = (entity, start, end) => `calendar ${entity} ${start} ${end}`;
 var TICK_HOLD_MS = 1e3;
+function grow(field) {
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+}
 var LIST_TOP_PX = 4;
 var HEADER_PX = 44;
 var HEADING_PX = 24;
@@ -2591,16 +2595,24 @@ var ListsCard = class extends i4 {
     }
     if (this.focusEditor) {
       this.focusEditor = false;
+      const text2 = this.renderRoot.querySelector(".editor .f-text");
+      if (text2) {
+        grow(text2);
+      }
       this.renderRoot.querySelector(".editor .f-title")?.focus();
     }
     this.measureSoon();
   }
   measureTitleButtons() {
     const fold = this.textMode() === "fold";
-    const items = this.lists.flatMap((list) => list.arranged?.groups.flatMap((group) => group.items) ?? []);
     this.titleButtonsPx = this.layoutMode() === "timeline" ? 0 : Math.max(
       0,
-      ...items.filter((item) => item.uid === void 0).map((item) => (item.link ? 28 : 0) + (fold && item.text ? 20 : 0))
+      ...this.lists.flatMap((list) => {
+        const pen = this.can(list.config, "update") ? 28 : 0;
+        return (list.arranged?.groups.flatMap((group) => group.items) ?? []).map(
+          (item) => (item.link ? 28 : 0) + (item.uid !== void 0 ? pen : 0) + (fold && item.text ? 20 : 0)
+        );
+      })
     );
   }
   render() {
@@ -2732,8 +2744,9 @@ var ListsCard = class extends i4 {
         </div>`;
   }
   item(item, key, list) {
-    if (item.uid !== void 0 && this.can(list, "update")) {
-      return this.todoItem(item, list);
+    const editable = item.uid !== void 0 && this.can(list, "update");
+    if (editable && this.editing?.entity === list.entity && this.editing.uid === item.uid) {
+      return this.openItem(item, list);
     }
     const mode = this.textMode();
     const open = this.opened.has(key);
@@ -2750,11 +2763,19 @@ var ListsCard = class extends i4 {
     const source = item.link ? b2`<a class="src" href=${item.link} target="_blank" rel="noreferrer" title=${this.text("common.open_source")}
                   ><ha-icon icon="mdi:open-in-new"></ha-icon
               ></a>` : A;
-    const chevron = item.text && mode !== "full" ? b2`<ha-icon class="chev ${can ? "" : "idle"}" icon="mdi:chevron-down"></ha-icon>` : A;
+    const chevron = item.text && mode !== "full" ? b2`<ha-icon class="chev ${can ? "" : "idle"} ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>` : A;
     const text2 = item.text ? b2`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key}>${item.text}</div>` : A;
     const timeline = this.layoutMode() === "timeline";
     const chevronOnTitle = timeline || mode === "fold";
-    const titleButtons = [source, chevronOnTitle ? chevron : A].filter((part) => part !== A);
+    const pen = editable ? b2`<button
+                  class="pen"
+                  title=${this.text("common.edit_item")}
+                  aria-label=${`${this.text("common.edit_item")}: ${item.title}`}
+                  @click=${() => this.edit(list, item)}
+              >
+                  <ha-icon icon="mdi:pencil-outline"></ha-icon>
+              </button>` : A;
+    const titleButtons = [source, pen, chevronOnTitle ? chevron : A].filter((part) => part !== A);
     const actions = titleButtons.length > 0 || !timeline && this.titleButtonsPx > 0 ? b2`<span class="act">${titleButtons}</span>` : A;
     const label = item.label ? b2`<div class="lb" title=${item.label}>${item.label}</div>` : A;
     const when = this.whenText(item);
@@ -2787,41 +2808,28 @@ var ListsCard = class extends i4 {
                         </div>` : A}
         </div>`;
   }
-  /**
-   * An item of a to-do list the card may change. A tap opens it in the editor, which shows its whole text, so its text
-   * is cut to two lines at most and never folded. Open, the editor takes the place of its date and text.
-   */
-  todoItem(item, list) {
-    const editing = this.editing?.entity === list.entity && this.editing.uid === item.uid;
+  /** A to-do item open in the editor, which takes the place of its date and text and shows the whole text. */
+  openItem(item, list) {
     const done = this.shownDone(list, item);
-    const classes = ["item", !editing && "can", this.layoutMode(), `tone-${item.tone}`, done && "done", editing && "editing"].filter(Boolean).join(" ");
-    const cover = editing ? A : b2`<button
-                  class="cover"
-                  aria-label=${`${this.text("common.edit_item")}: ${item.title}`}
-                  @click=${() => this.edit(list, item)}
-              ></button>`;
+    const classes = ["item", this.layoutMode(), `tone-${item.tone}`, done && "done", "editing"].filter(Boolean).join(" ");
     const tick = this.tickBox(list, item, done);
-    const text2 = item.text && !editing && this.textMode() !== "fold" ? b2`<div class="tx clamp">${item.text}</div>` : A;
-    const when = editing ? "" : this.whenText(item);
-    const editor = editing ? this.editor(list) : A;
+    const editor = this.editor(list);
     if (this.layoutMode() === "timeline") {
-      const extra = editing ? "" : this.timelineWhen(item);
       return b2`<div class=${classes}>
-                ${cover} ${this.badge(item)}
+                ${this.badge(item)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${item.title}</div>
-                    ${extra ? b2`<div class="lb"><span class="when">${extra}</span></div>` : A} ${text2} ${editor}
+                    ${editor}
                 </div>
             </div>`;
     }
     return b2`<div class=${classes}>
-            ${cover} ${this.accent(item)}
+            ${this.accent(item)}
             <div class="line">
                 <span class="ic">${tick}</span>
                 <span class="ti" title=${item.title}>${item.title}</span>
-                ${when ? b2`<span class="when" title=${this.longWhen(item)}>${when}</span>` : A}
             </div>
-            ${text2 !== A ? b2`<div class="sub">${text2}</div>` : A} ${editor}
+            ${editor}
         </div>`;
   }
   /** The editor of a new item, at the top of its list. */
@@ -2837,6 +2845,9 @@ var ListsCard = class extends i4 {
     const isNew = draft.uid === void 0;
     const set = (field2) => (event) => {
       this.editing = { ...this.editing, [field2]: event.target.value, failed: false };
+      if (field2 === "text") {
+        grow(event.target);
+      }
     };
     const keys = (event) => {
       if (event.key === "Escape") {
@@ -3342,7 +3353,8 @@ var ListsCard = class extends i4 {
                     transform: rotate(-90deg);
                 }
 
-                .item.open .act .chev {
+                .item.open .act .chev,
+                .item.open .tx-row .chev {
                     transform: rotate(180deg);
                 }
 
@@ -3377,6 +3389,7 @@ var ListsCard = class extends i4 {
                 }
 
                 .item .src,
+                .item .pen,
                 .item .tick,
                 .item .editor {
                     pointer-events: auto;
@@ -3490,6 +3503,20 @@ var ListsCard = class extends i4 {
                 .tx-row > .tx {
                     flex: 1 1 auto;
                     min-width: 0;
+                }
+
+                /*
+                 * The chevron stands between the two lines of the cut text, and stays there once it is open. Moved, not
+                 * pushed down, so a row whose text is a single line is no taller for its hidden chevron.
+                 */
+                .tx-row > .chev {
+                    position: relative;
+                    top: 7px;
+                }
+
+                /* Under an item's pencil, the chevron is centred on it: the pencil is 26 px, the chevron 20, and both end at the text's edge. */
+                .tx-row > .chev.by-pen {
+                    margin-right: 3px;
                 }
 
                 .src {
@@ -3754,6 +3781,39 @@ var ListsCard = class extends i4 {
                     display: flex;
                     justify-content: flex-end;
                     padding: 2px 16px;
+                }
+
+                /* A to-do item's edit button, a rounded square, as wide as a link's button. Last on its row, it ends where the texts do. */
+                .pen {
+                    position: relative;
+                    display: grid;
+                    place-items: center;
+                    box-sizing: border-box;
+                    width: 26px;
+                    height: 26px;
+                    margin: -1px 0 -1px 2px;
+                    padding: 0;
+                    border: 0;
+                    border-radius: 7px;
+                    /* From the text's own colour, as a theme may leave --rgb-primary-text-color at Home Assistant's dark default. */
+                    background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+                    color: var(--secondary-text-color);
+                    cursor: pointer;
+                    --mdc-icon-size: 16px;
+                }
+
+                .act > .pen:last-child {
+                    left: -5px;
+                }
+
+                .pen:hover {
+                    background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
+                    color: var(--primary-color);
+                }
+
+                .pen:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: 1px;
                 }
 
                 .src:hover {
