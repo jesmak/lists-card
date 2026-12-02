@@ -86,6 +86,12 @@ const calendarKey = (entity: string, start: string, end: string) => `calendar ${
 /** How long a ticked item stays in its place, so a tick by mistake can be undone where it was made. */
 const TICK_HOLD_MS = 1000;
 
+/** Makes a text field as tall as its text, never less than its rows, so the editor shows the whole text. */
+function grow(field: HTMLTextAreaElement): void {
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+}
+
 /** An item being written, and whether the last try to save it failed. */
 interface Editing extends Draft {
     failed?: boolean;
@@ -628,6 +634,10 @@ export class ListsCard extends LitElement {
         }
         if (this.focusEditor) {
             this.focusEditor = false;
+            const text = this.renderRoot.querySelector<HTMLTextAreaElement>(".editor .f-text");
+            if (text) {
+                grow(text);
+            }
             this.renderRoot.querySelector<HTMLInputElement>(".editor .f-title")?.focus();
         }
         this.measureSoon();
@@ -641,13 +651,17 @@ export class ListsCard extends LitElement {
 
     private measureTitleButtons(): void {
         const fold = this.textMode() === "fold";
-        const items = this.lists.flatMap((list) => list.arranged?.groups.flatMap((group) => group.items) ?? []);
         this.titleButtonsPx =
             this.layoutMode() === "timeline"
                 ? 0
                 : Math.max(
                       0,
-                      ...items.filter((item) => item.uid === undefined).map((item) => (item.link ? 28 : 0) + (fold && item.text ? 20 : 0)),
+                      ...this.lists.flatMap((list) => {
+                          const pen = this.can(list.config, "update") ? 28 : 0;
+                          return (list.arranged?.groups.flatMap((group) => group.items) ?? []).map(
+                              (item) => (item.link ? 28 : 0) + (item.uid !== undefined ? pen : 0) + (fold && item.text ? 20 : 0),
+                          );
+                      }),
                   );
     }
 
@@ -794,8 +808,9 @@ export class ListsCard extends LitElement {
     }
 
     private item(item: Placed, key: string, list: ListConfig): TemplateResult {
-        if (item.uid !== undefined && this.can(list, "update")) {
-            return this.todoItem(item, list);
+        const editable = item.uid !== undefined && this.can(list, "update");
+        if (editable && this.editing?.entity === list.entity && this.editing.uid === item.uid) {
+            return this.openItem(item, list);
         }
         const mode = this.textMode();
         const open = this.opened.has(key);
@@ -821,7 +836,9 @@ export class ListsCard extends LitElement {
             : nothing;
         // The chevron keeps its place on every item with a text that may be cut, so a text's width never depends on it.
         const chevron =
-            item.text && mode !== "full" ? html`<ha-icon class="chev ${can ? "" : "idle"}" icon="mdi:chevron-down"></ha-icon>` : nothing;
+            item.text && mode !== "full"
+                ? html`<ha-icon class="chev ${can ? "" : "idle"} ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>`
+                : nothing;
         const text = item.text
             ? html`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key}>${item.text}</div>`
             : nothing;
@@ -830,7 +847,18 @@ export class ListsCard extends LitElement {
         // date and its buttons, which end where every other row's do. A folded text is out of sight, so its chevron
         // stays on the title's row.
         const chevronOnTitle = timeline || mode === "fold";
-        const titleButtons = [source, chevronOnTitle ? chevron : nothing].filter((part) => part !== nothing);
+        // A to-do item the card may change opens in the editor from a button of its own, so a tap only opens its text.
+        const pen = editable
+            ? html`<button
+                  class="pen"
+                  title=${this.text("common.edit_item")}
+                  aria-label=${`${this.text("common.edit_item")}: ${item.title}`}
+                  @click=${() => this.edit(list, item)}
+              >
+                  <ha-icon icon="mdi:pencil-outline"></ha-icon>
+              </button>`
+            : nothing;
+        const titleButtons = [source, pen, chevronOnTitle ? chevron : nothing].filter((part) => part !== nothing);
         const actions =
             titleButtons.length > 0 || (!timeline && this.titleButtonsPx > 0) ? html`<span class="act">${titleButtons}</span>` : nothing;
         const label = item.label ? html`<div class="lb" title=${item.label}>${item.label}</div>` : nothing;
@@ -876,47 +904,29 @@ export class ListsCard extends LitElement {
         </div>`;
     }
 
-    /**
-     * An item of a to-do list the card may change. A tap opens it in the editor, which shows its whole text, so its text
-     * is cut to two lines at most and never folded. Open, the editor takes the place of its date and text.
-     */
-    private todoItem(item: Placed, list: ListConfig): TemplateResult {
-        const editing = this.editing?.entity === list.entity && this.editing.uid === item.uid;
+    /** A to-do item open in the editor, which takes the place of its date and text and shows the whole text. */
+    private openItem(item: Placed, list: ListConfig): TemplateResult {
         const done = this.shownDone(list, item);
-        // An open item has no cover, so it isn't one that lets clicks through to it, or its editor would take none.
-        const classes = ["item", !editing && "can", this.layoutMode(), `tone-${item.tone}`, done && "done", editing && "editing"]
-            .filter(Boolean)
-            .join(" ");
-        const cover = editing
-            ? nothing
-            : html`<button
-                  class="cover"
-                  aria-label=${`${this.text("common.edit_item")}: ${item.title}`}
-                  @click=${() => this.edit(list, item)}
-              ></button>`;
+        const classes = ["item", this.layoutMode(), `tone-${item.tone}`, done && "done", "editing"].filter(Boolean).join(" ");
         const tick = this.tickBox(list, item, done);
-        const text = item.text && !editing && this.textMode() !== "fold" ? html`<div class="tx clamp">${item.text}</div>` : nothing;
-        const when = editing ? "" : this.whenText(item);
-        const editor = editing ? this.editor(list) : nothing;
+        const editor = this.editor(list);
 
         if (this.layoutMode() === "timeline") {
-            const extra = editing ? "" : this.timelineWhen(item);
             return html`<div class=${classes}>
-                ${cover} ${this.badge(item)}
+                ${this.badge(item)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${item.title}</div>
-                    ${extra ? html`<div class="lb"><span class="when">${extra}</span></div>` : nothing} ${text} ${editor}
+                    ${editor}
                 </div>
             </div>`;
         }
         return html`<div class=${classes}>
-            ${cover} ${this.accent(item)}
+            ${this.accent(item)}
             <div class="line">
                 <span class="ic">${tick}</span>
                 <span class="ti" title=${item.title}>${item.title}</span>
-                ${when ? html`<span class="when" title=${this.longWhen(item)}>${when}</span>` : nothing}
             </div>
-            ${text !== nothing ? html`<div class="sub">${text}</div>` : nothing} ${editor}
+            ${editor}
         </div>`;
     }
 
@@ -934,6 +944,9 @@ export class ListsCard extends LitElement {
         const isNew = draft.uid === undefined;
         const set = (field: "title" | "text" | "day" | "time") => (event: Event) => {
             this.editing = { ...this.editing!, [field]: (event.target as HTMLInputElement).value, failed: false };
+            if (field === "text") {
+                grow(event.target as HTMLTextAreaElement);
+            }
         };
         const keys = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
@@ -1522,7 +1535,8 @@ export class ListsCard extends LitElement {
                     transform: rotate(-90deg);
                 }
 
-                .item.open .act .chev {
+                .item.open .act .chev,
+                .item.open .tx-row .chev {
                     transform: rotate(180deg);
                 }
 
@@ -1557,6 +1571,7 @@ export class ListsCard extends LitElement {
                 }
 
                 .item .src,
+                .item .pen,
                 .item .tick,
                 .item .editor {
                     pointer-events: auto;
@@ -1670,6 +1685,20 @@ export class ListsCard extends LitElement {
                 .tx-row > .tx {
                     flex: 1 1 auto;
                     min-width: 0;
+                }
+
+                /*
+                 * The chevron stands between the two lines of the cut text, and stays there once it is open. Moved, not
+                 * pushed down, so a row whose text is a single line is no taller for its hidden chevron.
+                 */
+                .tx-row > .chev {
+                    position: relative;
+                    top: 7px;
+                }
+
+                /* Under an item's pencil, the chevron is centred on it: the pencil is 26 px, the chevron 20, and both end at the text's edge. */
+                .tx-row > .chev.by-pen {
+                    margin-right: 3px;
                 }
 
                 .src {
@@ -1934,6 +1963,39 @@ export class ListsCard extends LitElement {
                     display: flex;
                     justify-content: flex-end;
                     padding: 2px 16px;
+                }
+
+                /* A to-do item's edit button, a rounded square, as wide as a link's button. Last on its row, it ends where the texts do. */
+                .pen {
+                    position: relative;
+                    display: grid;
+                    place-items: center;
+                    box-sizing: border-box;
+                    width: 26px;
+                    height: 26px;
+                    margin: -1px 0 -1px 2px;
+                    padding: 0;
+                    border: 0;
+                    border-radius: 7px;
+                    /* From the text's own colour, as a theme may leave --rgb-primary-text-color at Home Assistant's dark default. */
+                    background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+                    color: var(--secondary-text-color);
+                    cursor: pointer;
+                    --mdc-icon-size: 16px;
+                }
+
+                .act > .pen:last-child {
+                    left: -5px;
+                }
+
+                .pen:hover {
+                    background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
+                    color: var(--primary-color);
+                }
+
+                .pen:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: 1px;
                 }
 
                 .src:hover {

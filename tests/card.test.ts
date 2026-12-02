@@ -369,9 +369,9 @@ describe("a to-do list", () => {
         expect(texts(element, ".ti")).toEqual(["Dishes", "Laundry", "Plants"]);
         expect(ticks(element).map((t) => t.getAttribute("aria-checked"))).toEqual(["false", "false", "true"]);
         expect([...element.shadowRoot!.querySelectorAll(".item")].map((e) => e.className)).toEqual([
-            "item can rows tone-plain",
-            "item can rows tone-plain",
-            "item can rows tone-dimmed done",
+            "item rows tone-plain",
+            "item rows tone-plain",
+            "item rows tone-dimmed done",
         ]);
     });
 
@@ -509,9 +509,7 @@ describe("editing a to-do list", () => {
         await element.updateComplete;
     };
     const openItem = async (element: ListsCard, title: string) => {
-        [...root(element).querySelectorAll<HTMLButtonElement>(".cover")]
-            .find((b) => b.getAttribute("aria-label")!.endsWith(title))!
-            .click();
+        [...root(element).querySelectorAll<HTMLButtonElement>(".pen")].find((b) => b.getAttribute("aria-label")!.endsWith(title))!.click();
         await element.updateComplete;
     };
 
@@ -542,7 +540,7 @@ describe("editing a to-do list", () => {
         expect(open.querySelector(".cover")).toBeNull();
     });
 
-    it("opens an item on a tap, and saves its changes, a day taken away as null", async () => {
+    it("opens an item from its edit button, and saves its changes, a day taken away as null", async () => {
         const { element, callService } = await editable();
         await openItem(element, "Dishes");
         expect(root(element).querySelector<HTMLInputElement>(".f-title")!.value).toBe("Dishes");
@@ -612,6 +610,17 @@ describe("editing a to-do list", () => {
         expect(texts(element, ".asking > span")).toEqual(["Delete the ticked item?"]);
     });
 
+    it("opens no editor on a tap: a tap only opens a text that is cut, and an item's edit button opens the editor", async () => {
+        const { element } = await editable();
+        const item = [...root(element).querySelectorAll(".item")].find((e) => e.querySelector(".ti")!.textContent === "Dishes")!;
+        // happy-dom lays nothing out, so no text is cut, and the item has nothing to open.
+        expect(item.querySelector(".cover")).toBeNull();
+        expect(item.querySelector(".pen")!.getAttribute("aria-label")).toBe("Edit: Dishes");
+        expect(item.querySelector(".act .pen")).not.toBeNull();
+        await openItem(element, "Dishes");
+        expect(root(element).querySelector(".item.editing .f-title")).not.toBeNull();
+    });
+
     it("shows only the fields the list supports", async () => {
         const { element } = await editable({}, 1 | 2 | 4);
         await openItem(element, "Laundry");
@@ -622,7 +631,7 @@ describe("editing a to-do list", () => {
         const { element, callService } = await editable({ editing: "tick" });
         expect(root(element).querySelector(".hd-add")).toBeNull();
         expect(root(element).querySelector(".clear")).toBeNull();
-        expect([...root(element).querySelectorAll(".cover")].some((b) => b.getAttribute("aria-label")!.startsWith("Edit"))).toBe(false);
+        expect(root(element).querySelector(".pen")).toBeNull();
         root(element).querySelector<HTMLButtonElement>("button.tick")!.click();
         expect(callService).toHaveBeenCalledWith("todo", "update_item", { item: "a", status: "completed" }, { entity_id: "todo.chores" });
     });
@@ -631,6 +640,7 @@ describe("editing a to-do list", () => {
         const { element } = await editable({ editing: "none" });
         expect(root(element).querySelector(".hd-add")).toBeNull();
         expect(root(element).querySelector(".cover")).toBeNull();
+        expect(root(element).querySelector(".pen")).toBeNull();
         expect(root(element).querySelector("button.tick")).toBeNull();
         expect(root(element).querySelector(".clear")).toBeNull();
     });

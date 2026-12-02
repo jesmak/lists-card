@@ -154,19 +154,20 @@ Each item has a round tick before its title. A tap on it ticks the item done or 
 through at once. It stays where it is for a moment before it moves, so a tick by mistake can be undone where it was
 made. To leave the done items out, leave `done` out of `order`.
 
-A tap on an item opens it for editing, with its title, its description, its day and its time. The + in the header
-opens the same fields for a new item. Enter in the title saves and Escape closes without saving. An open item without
+The pencil button at the end of an item's title row opens it for editing, with its title, its description, shown
+whole, its day and its time. A tap elsewhere on the item opens a text cut to two lines, as on any other list, and does
+nothing when the whole text is already in sight. The + in the header opens the same fields for a new item. Enter in the title saves and Escape closes without saving. An open item without
 a day can be moved one row up or down among the others without one, as the card keeps the dated items in the order of
 their days. "Delete ticked" beside the done group's heading deletes every ticked item of the list, once you have said
 yes.
 
 The card offers only what the list's integration supports. Home Assistant's own local to-do lists support all of it,
 while some others take no description, no day or no time of day, or let no item be moved, changed or deleted. With `editing:
-tick` a tap opens an item's text as on any other list, and only the tick changes anything. On a list that can't be
+tick` an item has no pencil, and only the tick changes anything. On a list that can't be
 changed, and with `editing: none`, the tick only shows whether an item is done.
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-light.png#gh-light-mode-only" width="490" alt="An upkeep to-do list with a round tick on each task, in groups for late, today, coming and ticked, the ticked tasks struck through and dimmed">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-dark.png#gh-dark-mode-only" width="490" alt="An upkeep to-do list with a round tick on each task, in groups for late, today, coming and ticked, the ticked tasks struck through and dimmed">
+<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-light.png#gh-light-mode-only" width="490" alt="An upkeep to-do list with a round tick and an edit button on each task, in groups for late, today, coming and ticked, the ticked tasks struck through and dimmed">
+<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-dark.png#gh-dark-mode-only" width="490" alt="An upkeep to-do list with a round tick and an edit button on each task, in groups for late, today, coming and ticked, the ticked tasks struck through and dimmed">
 
 ### Calendars
 
