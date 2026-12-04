@@ -1,4 +1,4 @@
-/*! lists-card 1.2.0 | MIT License */
+/*! lists-card 1.2.1 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -711,7 +711,7 @@ var c4 = e5(class extends i5 {
 });
 
 // src/const.ts
-var CARD_VERSION = "1.2.0";
+var CARD_VERSION = "1.2.1";
 var DEFAULT_SCROLL_INDICATOR = "fade";
 
 // src/fade.ts
@@ -904,7 +904,7 @@ var en_default = {
     layout_rows: "Rows",
     layout_timeline: "Timeline, with a date badge",
     text: "An item's text",
-    text_helper: "Cut or folded, a tap on the item opens it.",
+    text_helper: "Cut or folded, a tap on the text or its chevron opens it.",
     text_full: "Shown whole",
     text_clamp: "Cut to two lines",
     text_fold: "Folded away",
@@ -2754,17 +2754,20 @@ var ListsCard = class extends i4 {
     const done = item.uid !== void 0 && this.shownDone(list, item);
     const classes = ["item", this.layoutMode(), `tone-${item.tone}`, open && "open", can && "can", done && "done"].filter(Boolean).join(" ");
     const tick = item.uid === void 0 ? A : this.tickBox(list, item, done);
-    const cover = can ? b2`<button
-                  class="cover"
-                  aria-label=${item.title}
-                  aria-expanded=${open ? "true" : "false"}
-                  @click=${() => this.toggle("opened", key)}
-              ></button>` : A;
+    const toggle = can ? () => this.toggle("opened", key) : void 0;
+    const toggleText = can ? () => getSelection()?.toString() || this.toggle("opened", key) : void 0;
     const source = item.link ? b2`<a class="src" href=${item.link} target="_blank" rel="noreferrer" title=${this.text("common.open_source")}
                   ><ha-icon icon="mdi:open-in-new"></ha-icon
               ></a>` : A;
-    const chevron = item.text && mode !== "full" ? b2`<ha-icon class="chev ${can ? "" : "idle"} ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>` : A;
-    const text2 = item.text ? b2`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key}>${item.text}</div>` : A;
+    const chevron = item.text && mode !== "full" ? can ? b2`<button
+                          class="chev ${editable ? "by-pen" : ""}"
+                          aria-label=${item.title}
+                          aria-expanded=${open ? "true" : "false"}
+                          @click=${toggle}
+                      >
+                          <ha-icon icon="mdi:chevron-down"></ha-icon>
+                      </button>` : b2`<ha-icon class="chev idle ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>` : A;
+    const text2 = item.text ? b2`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key} @click=${toggleText}>${item.text}</div>` : A;
     const timeline = this.layoutMode() === "timeline";
     const chevronOnTitle = timeline || mode === "fold";
     const pen = editable ? b2`<button
@@ -2785,7 +2788,7 @@ var ListsCard = class extends i4 {
                           ${item.label ?? A}${item.label && extra ? " \xB7 " : A}${extra ? b2`<span class="when">${extra}</span>` : A}
                       </div>` : A;
       return b2`<div class=${classes}>
-                ${cover} ${this.badge(item)}
+                ${this.badge(item)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${this.icon(item, "ti-icon")}${item.title}</div>
                     ${line} ${mode === "fold" ? this.fold(open, text2) : text2}
@@ -2795,7 +2798,7 @@ var ListsCard = class extends i4 {
     }
     const folded = mode === "fold";
     return b2`<div class=${classes}>
-            ${cover} ${this.accent(item)}
+            ${this.accent(item)}
             <div class="line">
                 <span class="ic">${tick === A ? this.icon(item) : tick}</span>
                 <span class="ti" title=${item.title}
@@ -2944,13 +2947,18 @@ var ListsCard = class extends i4 {
     if (!this.canTick(list)) {
       return b2`<span class="tick ${done ? "on" : ""}">${icon}</span>`;
     }
+    const quiet = (event, on) => event.currentTarget.toggleAttribute("quiet", on);
     return b2`<button
             class="tick ${done ? "on" : ""}"
             role="checkbox"
             aria-checked=${done ? "true" : "false"}
             aria-label=${item.title}
             title=${this.text(done ? "common.mark_open" : "common.mark_done")}
-            @click=${() => this.tick(list, item)}
+            @click=${(event) => {
+      quiet(event, true);
+      void this.tick(list, item);
+    }}
+            @pointerleave=${(event) => quiet(event, false)}
         >
             ${icon}
         </button>`;
@@ -3367,35 +3375,27 @@ var ListsCard = class extends i4 {
                     padding: 4px 16px;
                 }
 
-                /* The tap that opens an item covers it, and its texts let the tap through. The source link lies over it. */
-                .cover {
-                    position: absolute;
-                    inset: 0;
-                    width: 100%;
+                /* An item's text opens from its chevron, a button, and from a click on the text. */
+                button.chev {
+                    display: grid;
+                    margin: 0;
                     padding: 0;
                     border: 0;
+                    border-radius: 4px;
                     background: none;
                     cursor: pointer;
                 }
 
-                .cover:focus-visible {
+                button.chev:focus-visible {
                     outline: 2px solid var(--primary-color);
-                    outline-offset: -2px;
-                    border-radius: 4px;
+                    outline-offset: 1px;
                 }
 
-                .item.can > :not(.cover) {
-                    pointer-events: none;
+                .item.can .tx {
+                    cursor: pointer;
                 }
 
-                .item .src,
-                .item .pen,
-                .item .tick,
-                .item .editor {
-                    pointer-events: auto;
-                }
-
-                .tone-dimmed > :not(.cover) {
+                .item.tone-dimmed > * {
                     opacity: 0.6;
                 }
 
@@ -3531,7 +3531,7 @@ var ListsCard = class extends i4 {
                     --mdc-icon-size: 18px;
                 }
 
-                /* A to-do item's tick: a ring, filled in the highlight colour once done. It lies over the tap that opens the item. */
+                /* A to-do item's tick: a ring, filled in the highlight colour once done. */
                 .tick {
                     position: relative;
                     flex: none;
@@ -3601,10 +3601,43 @@ var ListsCard = class extends i4 {
                     cursor: pointer;
                 }
 
-                .hd-add:hover,
-                .ibtn:hover:not(:disabled) {
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
-                    color: var(--primary-color);
+                @media (hover: hover) {
+                    .hd-add:hover,
+                    .ibtn:hover:not(:disabled),
+                    .src:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                        color: var(--primary-text-color);
+                    }
+                    .pen:hover {
+                        background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
+                        color: var(--primary-text-color);
+                    }
+                    button.more:hover,
+                    .gh.folding:hover .chev,
+                    button.chev:hover,
+                    .item.can .tx:hover,
+                    .item.can:has(button.chev:hover) .tx,
+                    .item.can:has(.tx:hover) button.chev {
+                        color: var(--primary-text-color);
+                    }
+                    /* What a click would do: a checkmark in an empty ring, a ticked one's fill gone grey */
+                    button.tick:not(.on):not([quiet]):hover {
+                        border-color: var(--primary-text-color);
+                        color: var(--primary-text-color);
+                    }
+                    button.tick:not(.on):not([quiet]):hover ha-icon {
+                        visibility: visible;
+                    }
+                    button.tick.on:not([quiet]):hover {
+                        border-color: var(--secondary-text-color);
+                        background: var(--secondary-text-color);
+                    }
+                    .tbtn:not(.fill):not(:disabled):hover {
+                        text-decoration: underline;
+                    }
+                    .tbtn.fill:not(:disabled):hover {
+                        filter: brightness(1.1);
+                    }
                 }
 
                 /* The editor, under an item's title, or at the top of the list for a new item. */
@@ -3806,19 +3839,9 @@ var ListsCard = class extends i4 {
                     left: -5px;
                 }
 
-                .pen:hover {
-                    background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
-                    color: var(--primary-color);
-                }
-
                 .pen:focus-visible {
                     outline: 2px solid var(--primary-color);
                     outline-offset: 1px;
-                }
-
-                .src:hover {
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
-                    color: var(--primary-color);
                 }
 
                 .sub {
@@ -4003,10 +4026,6 @@ var ListsCard = class extends i4 {
                     font-size: 12px;
                     text-align: start;
                     cursor: pointer;
-                }
-
-                button.more:hover {
-                    color: var(--primary-color);
                 }
 
                 button.more:focus-visible {

@@ -47,7 +47,7 @@
         "layout_rows": "Rows",
         "layout_timeline": "Timeline, with a date badge",
         "text": "An item's text",
-        "text_helper": "Cut or folded, a tap on the item opens it.",
+        "text_helper": "Cut or folded, a tap on the text or its chevron opens it.",
         "text_full": "Shown whole",
         "text_clamp": "Cut to two lines",
         "text_fold": "Folded away",
