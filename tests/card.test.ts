@@ -137,19 +137,26 @@ describe("an item's text and link", () => {
     it("is shown whole with nothing to tap", async () => {
         const element = await card(hassWith(notices), { text: "full", lists: [list] });
         expect(texts(element, ".tx")).toEqual(["The bridge is closed.", "Stalls on the square."]);
-        expect(element.shadowRoot!.querySelector(".cover")).toBeNull();
+        expect(element.shadowRoot!.querySelector("button.chev")).toBeNull();
     });
 
     it("is folded away until a tap opens the item", async () => {
         const element = await card(hassWith(notices), { text: "fold", lists: [list] });
         const item = element.shadowRoot!.querySelector(".item")!;
-        const cover = item.querySelector<HTMLButtonElement>(".cover")!;
-        expect(cover.getAttribute("aria-expanded")).toBe("false");
+        const chevron = () => item.querySelector<HTMLButtonElement>("button.chev")!;
+        expect(chevron().getAttribute("aria-expanded")).toBe("false");
         expect(item.querySelector(".fold")!.classList.contains("open")).toBe(false);
-        cover.click();
+        chevron().click();
         await element.updateComplete;
-        expect(cover.getAttribute("aria-expanded")).toBe("true");
+        expect(chevron().getAttribute("aria-expanded")).toBe("true");
         expect(item.querySelector(".fold")!.classList.contains("open")).toBe(true);
+        // A click on the text does the same, and one on the title does nothing
+        item.querySelector<HTMLElement>(".tx")!.click();
+        await element.updateComplete;
+        expect(item.querySelector(".fold")!.classList.contains("open")).toBe(false);
+        item.querySelector<HTMLElement>(".ti")!.click();
+        await element.updateComplete;
+        expect(item.querySelector(".fold")!.classList.contains("open")).toBe(false);
     });
 
     it("has its folds foldable headings too", async () => {
@@ -537,7 +544,7 @@ describe("editing a to-do list", () => {
         await openItem(element, "Laundry");
         const open = root(element).querySelector(".item.editing")!;
         expect(open.classList.contains("can")).toBe(false);
-        expect(open.querySelector(".cover")).toBeNull();
+        expect(open.querySelector("button.chev")).toBeNull();
     });
 
     it("opens an item from its edit button, and saves its changes, a day taken away as null", async () => {
@@ -610,11 +617,24 @@ describe("editing a to-do list", () => {
         expect(texts(element, ".asking > span")).toEqual(["Delete the ticked item?"]);
     });
 
+    it("leaves an item's text shut on a tick, and keeps the ring quiet until the pointer leaves it", async () => {
+        const { element } = await editable({ text: "fold" });
+        const item = [...root(element).querySelectorAll(".item")].find((e) => e.querySelector("button.chev"))!;
+        const tick = item.querySelector<HTMLButtonElement>("button.tick")!;
+        expect(tick.hasAttribute("quiet")).toBe(false);
+        tick.click();
+        await element.updateComplete;
+        expect(item.querySelector(".fold")!.classList.contains("open")).toBe(false);
+        expect(tick.hasAttribute("quiet")).toBe(true);
+        tick.dispatchEvent(new Event("pointerleave"));
+        expect(tick.hasAttribute("quiet")).toBe(false);
+    });
+
     it("opens no editor on a tap: a tap only opens a text that is cut, and an item's edit button opens the editor", async () => {
         const { element } = await editable();
         const item = [...root(element).querySelectorAll(".item")].find((e) => e.querySelector(".ti")!.textContent === "Dishes")!;
         // happy-dom lays nothing out, so no text is cut, and the item has nothing to open.
-        expect(item.querySelector(".cover")).toBeNull();
+        expect(item.querySelector("button.chev")).toBeNull();
         expect(item.querySelector(".pen")!.getAttribute("aria-label")).toBe("Edit: Dishes");
         expect(item.querySelector(".act .pen")).not.toBeNull();
         await openItem(element, "Dishes");
@@ -639,7 +659,7 @@ describe("editing a to-do list", () => {
     it("changes nothing with editing set to none: no +, no editor, and ticks that only show", async () => {
         const { element } = await editable({ editing: "none" });
         expect(root(element).querySelector(".hd-add")).toBeNull();
-        expect(root(element).querySelector(".cover")).toBeNull();
+        expect(root(element).querySelector("button.chev")).toBeNull();
         expect(root(element).querySelector(".pen")).toBeNull();
         expect(root(element).querySelector("button.tick")).toBeNull();
         expect(root(element).querySelector(".clear")).toBeNull();

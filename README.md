@@ -23,7 +23,7 @@ into one list if you like.
 
 The items are grouped by their dates into what is over, what is going on today and what is to come, by one of their
 keys, or not at all. One card can show several lists, each under its own name. The look is rows or a timeline with a
-date badge, and an item's text is shown whole, cut to two lines or folded away until you tap the item.
+date badge, and an item's text is shown whole, cut to two lines or folded away until you open it.
 
 The card shows what its entity holds and remembers nothing itself. The only lists it changes are to-do lists, and
 `editing` limits that to ticks or turns it off.
@@ -53,7 +53,7 @@ The card shows what its entity holds and remembers nothing itself. The only list
 | `title`            | string | Shown at the top of the card, with a count beside it. Without a title and an icon the card has no header                                                                                                                                                                                                                                  |          |
 | `icon`             | string | An icon before the title                                                                                                                                                                                                                                                                                                                  |          |
 | `layout`           | string | `rows`, or `timeline` with each item's date as a badge                                                                                                                                                                                                                                                                                    | `rows`   |
-| `text`             | string | How an item's text is shown. `full` shows it whole, `clamp` cuts it to two lines, `fold` hides it. Cut or hidden, a tap on the item opens it                                                                                                                                                                                              | `clamp`  |
+| `text`             | string | How an item's text is shown. `full` shows it whole, `clamp` cuts it to two lines, `fold` hides it. Cut or hidden, a tap on the text or its chevron opens it                                                                                                                                                                               | `clamp`  |
 | `headings`         | string | The groups' headings. `plain`, or `fold` for headings that fold their group away                                                                                                                                                                                                                                                          | `plain`  |
 | `height_mode`      | string | How tall the card is. `auto` fits its content, `fixed` keeps it at `height`, `max` lets it grow up to `max_height`. In `fixed` and `max` the lists scroll. Left out, it is `fixed` with `height`, `max` with `max_height` and `auto` otherwise. A height in grid rows, set in the layout tab of a sections view, is used instead of these |          |
 | `height`           | number | The card's height in pixels, for `fixed`                                                                                                                                                                                                                                                                                                  |          |
@@ -155,8 +155,7 @@ through at once. It stays where it is for a moment before it moves, so a tick by
 made. To leave the done items out, leave `done` out of `order`.
 
 The pencil button at the end of an item's title row opens it for editing, with its title, its description, shown
-whole, its day and its time. A tap elsewhere on the item opens a text cut to two lines, as on any other list, and does
-nothing when the whole text is already in sight. The + in the header opens the same fields for a new item. Enter in the title saves and Escape closes without saving. An open item without
+whole, its day and its time. A tap on a text cut to two lines, or on the chevron at its end, opens it, as on any other list. The + in the header opens the same fields for a new item. Enter in the title saves and Escape closes without saving. An open item without
 a day can be moved one row up or down among the others without one, as the card keeps the dated items in the order of
 their days. "Delete ticked" beside the done group's heading deletes every ticked item of the list, once you have said
 yes.
@@ -197,9 +196,9 @@ Assistant profile is set to show.
 
 ### Texts and folding
 
-With `text: fold` an item is a single line until you tap it, and with `headings: fold` each group folds away under
-its heading, which then shows how many items it has. With `text: clamp` only an item whose text was actually cut opens
-on a tap.
+With `text: fold` an item is a single line until you tap its chevron, and with `headings: fold` each group folds away under
+its heading, which then shows how many items it has. With `text: clamp` only an item whose text was actually cut opens,
+on a tap on the text or its chevron.
 
 <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/folded-light.png#gh-light-mode-only" width="490" alt="Notices on one line each under foldable headings with their counts, and a line saying one more was left out">
 <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/folded-dark.png#gh-dark-mode-only" width="490" alt="Notices on one line each under foldable headings with their counts, and a line saying one more was left out">

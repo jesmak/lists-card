@@ -821,26 +821,31 @@ export class ListsCard extends LitElement {
             .filter(Boolean)
             .join(" ");
         const tick = item.uid === undefined ? nothing : this.tickBox(list, item, done);
-        const cover = can
-            ? html`<button
-                  class="cover"
-                  aria-label=${item.title}
-                  aria-expanded=${open ? "true" : "false"}
-                  @click=${() => this.toggle("opened", key)}
-              ></button>`
-            : nothing;
+        const toggle = can ? () => this.toggle("opened", key) : undefined;
+        // Selecting a part of the text to copy it ends in a click too, which leaves the text as it is
+        const toggleText = can ? () => getSelection()?.toString() || this.toggle("opened", key) : undefined;
         const source = item.link
             ? html`<a class="src" href=${item.link} target="_blank" rel="noreferrer" title=${this.text("common.open_source")}
                   ><ha-icon icon="mdi:open-in-new"></ha-icon
               ></a>`
             : nothing;
         // The chevron keeps its place on every item with a text that may be cut, so a text's width never depends on it.
+        // It is the button that opens the text, and a click on the text itself does the same.
         const chevron =
             item.text && mode !== "full"
-                ? html`<ha-icon class="chev ${can ? "" : "idle"} ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>`
+                ? can
+                    ? html`<button
+                          class="chev ${editable ? "by-pen" : ""}"
+                          aria-label=${item.title}
+                          aria-expanded=${open ? "true" : "false"}
+                          @click=${toggle}
+                      >
+                          <ha-icon icon="mdi:chevron-down"></ha-icon>
+                      </button>`
+                    : html`<ha-icon class="chev idle ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>`
                 : nothing;
         const text = item.text
-            ? html`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key}>${item.text}</div>`
+            ? html`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key} @click=${toggleText}>${item.text}</div>`
             : nothing;
         const timeline = this.layoutMode() === "timeline";
         // In rows a text cut to two lines has its chevron at the end of its own row, so the title's row holds only the
@@ -873,7 +878,7 @@ export class ListsCard extends LitElement {
                       </div>`
                     : nothing;
             return html`<div class=${classes}>
-                ${cover} ${this.badge(item)}
+                ${this.badge(item)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${this.icon(item, "ti-icon")}${item.title}</div>
                     ${line} ${mode === "fold" ? this.fold(open, text) : text}
@@ -884,7 +889,7 @@ export class ListsCard extends LitElement {
 
         const folded = mode === "fold";
         return html`<div class=${classes}>
-            ${cover} ${this.accent(item)}
+            ${this.accent(item)}
             <div class="line">
                 <span class="ic">${tick === nothing ? this.icon(item) : tick}</span>
                 <span class="ti" title=${item.title}
@@ -1066,13 +1071,19 @@ export class ListsCard extends LitElement {
         if (!this.canTick(list)) {
             return html`<span class="tick ${done ? "on" : ""}">${icon}</span>`;
         }
+        // A pointer over the ring shows what a click would do. Once clicked it shows what was done, until the pointer leaves.
+        const quiet = (event: Event, on: boolean) => (event.currentTarget as HTMLElement).toggleAttribute("quiet", on);
         return html`<button
             class="tick ${done ? "on" : ""}"
             role="checkbox"
             aria-checked=${done ? "true" : "false"}
             aria-label=${item.title}
             title=${this.text(done ? "common.mark_open" : "common.mark_done")}
-            @click=${() => this.tick(list, item)}
+            @click=${(event: Event) => {
+                quiet(event, true);
+                void this.tick(list, item);
+            }}
+            @pointerleave=${(event: Event) => quiet(event, false)}
         >
             ${icon}
         </button>`;
@@ -1549,35 +1560,27 @@ export class ListsCard extends LitElement {
                     padding: 4px 16px;
                 }
 
-                /* The tap that opens an item covers it, and its texts let the tap through. The source link lies over it. */
-                .cover {
-                    position: absolute;
-                    inset: 0;
-                    width: 100%;
+                /* An item's text opens from its chevron, a button, and from a click on the text. */
+                button.chev {
+                    display: grid;
+                    margin: 0;
                     padding: 0;
                     border: 0;
+                    border-radius: 4px;
                     background: none;
                     cursor: pointer;
                 }
 
-                .cover:focus-visible {
+                button.chev:focus-visible {
                     outline: 2px solid var(--primary-color);
-                    outline-offset: -2px;
-                    border-radius: 4px;
+                    outline-offset: 1px;
                 }
 
-                .item.can > :not(.cover) {
-                    pointer-events: none;
+                .item.can .tx {
+                    cursor: pointer;
                 }
 
-                .item .src,
-                .item .pen,
-                .item .tick,
-                .item .editor {
-                    pointer-events: auto;
-                }
-
-                .tone-dimmed > :not(.cover) {
+                .item.tone-dimmed > * {
                     opacity: 0.6;
                 }
 
@@ -1713,7 +1716,7 @@ export class ListsCard extends LitElement {
                     --mdc-icon-size: 18px;
                 }
 
-                /* A to-do item's tick: a ring, filled in the highlight colour once done. It lies over the tap that opens the item. */
+                /* A to-do item's tick: a ring, filled in the highlight colour once done. */
                 .tick {
                     position: relative;
                     flex: none;
@@ -1783,10 +1786,43 @@ export class ListsCard extends LitElement {
                     cursor: pointer;
                 }
 
-                .hd-add:hover,
-                .ibtn:hover:not(:disabled) {
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
-                    color: var(--primary-color);
+                @media (hover: hover) {
+                    .hd-add:hover,
+                    .ibtn:hover:not(:disabled),
+                    .src:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                        color: var(--primary-text-color);
+                    }
+                    .pen:hover {
+                        background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
+                        color: var(--primary-text-color);
+                    }
+                    button.more:hover,
+                    .gh.folding:hover .chev,
+                    button.chev:hover,
+                    .item.can .tx:hover,
+                    .item.can:has(button.chev:hover) .tx,
+                    .item.can:has(.tx:hover) button.chev {
+                        color: var(--primary-text-color);
+                    }
+                    /* What a click would do: a checkmark in an empty ring, a ticked one's fill gone grey */
+                    button.tick:not(.on):not([quiet]):hover {
+                        border-color: var(--primary-text-color);
+                        color: var(--primary-text-color);
+                    }
+                    button.tick:not(.on):not([quiet]):hover ha-icon {
+                        visibility: visible;
+                    }
+                    button.tick.on:not([quiet]):hover {
+                        border-color: var(--secondary-text-color);
+                        background: var(--secondary-text-color);
+                    }
+                    .tbtn:not(.fill):not(:disabled):hover {
+                        text-decoration: underline;
+                    }
+                    .tbtn.fill:not(:disabled):hover {
+                        filter: brightness(1.1);
+                    }
                 }
 
                 /* The editor, under an item's title, or at the top of the list for a new item. */
@@ -1988,19 +2024,9 @@ export class ListsCard extends LitElement {
                     left: -5px;
                 }
 
-                .pen:hover {
-                    background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
-                    color: var(--primary-color);
-                }
-
                 .pen:focus-visible {
                     outline: 2px solid var(--primary-color);
                     outline-offset: 1px;
-                }
-
-                .src:hover {
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
-                    color: var(--primary-color);
                 }
 
                 .sub {
@@ -2185,10 +2211,6 @@ export class ListsCard extends LitElement {
                     font-size: 12px;
                     text-align: start;
                     cursor: pointer;
-                }
-
-                button.more:hover {
-                    color: var(--primary-color);
                 }
 
                 button.more:focus-visible {
