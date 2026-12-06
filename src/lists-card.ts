@@ -81,9 +81,6 @@ interface Shown {
     whole?: Arranged;
     /** A to-do list whose items haven't come yet. */
     loading?: boolean;
-    /** How many items the list's limit leaves out, and whether they are shown after all, opened by a tap. */
-    cut: number;
-    open: boolean;
     /** The keys of the items the limit leaves out, which are drawn folded away so they slide open. */
     extra: Set<string>;
 }
@@ -161,8 +158,8 @@ export class ListsCard extends LitElement {
     /** The item open in the editor, a new one without a uid, and the to-do lists asking whether to delete what is done. */
     @state() private editing?: Editing;
     @state() private asking = new Set<string>();
-    /** The lists, by their place on the card, whose items beyond the limit have been opened. */
-    @state() private expanded = new Set<number>();
+    /** The groups, by their keys on the card, whose items beyond the limit have been opened. */
+    @state() private expanded = new Set<string>();
     private focusEditor = false;
 
     private subscriptions = new Map<string, Promise<() => Promise<void>>>();
@@ -394,7 +391,7 @@ export class ListsCard extends LitElement {
         this.watchSources();
         const names = Object.fromEntries(BUCKETS.map((bucket) => [bucket, this.text(`common.bucket_${bucket}`)])) as Record<Bucket, string>;
         const whole = this.config.lists.length > 1;
-        this.lists = this.config.lists.map((config, index) => {
+        this.lists = this.config.lists.map((config) => {
             const entity = this.hass?.states[config.entity];
             const name =
                 config.name ||
@@ -423,7 +420,7 @@ export class ListsCard extends LitElement {
             const extra = new Set(
                 folded ? arranged?.groups.flatMap((group) => group.items.map((item) => item.key)).filter((key) => !within.has(key)) : [],
             );
-            return { config, name, arranged, whole: unlimited, loading, cut, open: folded && this.expanded.has(index), extra };
+            return { config, name, arranged, whole: unlimited, loading, extra };
         });
     }
 
@@ -698,20 +695,23 @@ export class ListsCard extends LitElement {
 
     /**
      * Beside the title: how many items the first group has, with its name, when its tone says it matters, as "2 late"
-     * does. Otherwise the number of items on the card that aren't done. Both count what a list's limit leaves out too.
+     * does. Otherwise the number of items on the card that aren't done, nor over in a list grouped by time. What is
+     * late is not over: a to-do list's past items are still to do, and so are those a warning or highlight tone sets
+     * off. What a list's limit leaves out is counted too, unless the list says nothing of it.
      */
     private pill(): TemplateResult | typeof nothing {
-        // What is done is not counted.
-        const groups = this.lists.flatMap((list) => list.whole?.groups ?? []);
-        const count = groups.reduce((sum, group) => sum + group.items.filter((item) => item.bucket !== "done").length, 0);
-        if (count === 0) {
-            return nothing;
-        }
-        const lead = this.lists.length === 1 ? groups[0] : undefined;
+        const shown = (list: Shown) => (list.config.hide_more ? list.arranged : list.whole)?.groups ?? [];
+        const count = this.lists.reduce((sum, list) => {
+            const timed = (list.config.group ?? "time") === "time" && !isTodoList(list.config);
+            const late = (item: Placed) => item.tone === "warning" || item.tone === "highlight";
+            const counted = (item: Placed) => item.bucket !== "done" && !(timed && item.bucket === "before" && !late(item));
+            return sum + shown(list).reduce((items, group) => items + group.items.filter(counted).length, 0);
+        }, 0);
+        const lead = this.lists.length === 1 ? shown(this.lists[0])[0] : undefined;
         if (lead?.name && (lead.tone === "warning" || lead.tone === "highlight")) {
             return html`<span class="pill tone-${lead.tone}">${lead.items.length} ${lead.name.toLocaleLowerCase(this.language())}</span>`;
         }
-        return html`<span class="pill">${count}</span>`;
+        return count === 0 ? nothing : html`<span class="pill">${count}</span>`;
     }
 
     /** Whether a named group is a panel. Left to the card, it is one when the card has more than one such group. */
@@ -726,7 +726,7 @@ export class ListsCard extends LitElement {
         return (this.lists[0].arranged?.groups.filter((group) => group.name !== undefined).length ?? 0) > 1;
     }
 
-    /** One list on the card: its groups are the card's groups. A group the limit leaves out whole is folded away as one. */
+    /** One list on the card: its groups are the card's groups. */
     private listGroups(list: Shown, index: number): TemplateResult | typeof nothing {
         if (list.loading) {
             return nothing;
@@ -736,22 +736,14 @@ export class ListsCard extends LitElement {
         if (groups.length === 0) {
             return html`${adding}${adding === nothing ? html`<div class="empty">${this.emptyText(list)}</div>` : nothing}`;
         }
-        return html`${adding}${groups.map((group) => {
-            const drawn = this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group));
-            return group.items.every((item) => list.extra.has(item.key)) ? this.fold(list.open, drawn, "extra") : drawn;
-        })}
-        ${this.more(list, index)}`;
+        return html`${adding}${groups.map((group) => this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group)))}`;
     }
 
     /** One of several lists: a group of its own, under its name. */
     private listAsGroup(list: Shown, index: number): TemplateResult {
         const items = list.arranged?.groups.flatMap((group) => group.items) ?? [];
         const group: Group = { key: "list", name: list.name, tone: "plain", items };
-        const empty = list.loading
-            ? nothing
-            : items.length === 0
-              ? html`<div class="empty">${this.emptyText(list)}</div>`
-              : this.more(list, index);
+        const empty = list.loading || items.length > 0 ? nothing : html`<div class="empty">${this.emptyText(list)}</div>`;
         return this.group(group, `${index} list`, index, html`${empty}${this.clearRow(list, group)}`);
     }
 
@@ -762,63 +754,78 @@ export class ListsCard extends LitElement {
         return list.config.empty || this.text("common.empty");
     }
 
-    /** What the list's limit leaves out, as a row that opens it, and once opened a row that shuts it again. */
-    private more(list: Shown, index: number): TemplateResult | typeof nothing {
-        if (list.cut === 0 || list.config.hide_more) {
+    /**
+     * What the list's limit leaves out of a group, as a button that opens it, and once opened shuts it again: at the end
+     * of the group's heading, or a line of its own under a group without one.
+     */
+    private more(key: string, left: number, where: "head" | "line"): TemplateResult | typeof nothing {
+        if (left === 0) {
             return nothing;
         }
+        const open = this.expanded.has(key);
         const toggle = () => {
             const expanded = new Set(this.expanded);
-            if (!expanded.delete(index)) {
-                expanded.add(index);
+            if (!expanded.delete(key)) {
+                expanded.add(key);
             }
             this.expanded = expanded;
             this.slide();
         };
-        // Among a single list's panels it stands under them, where it starts as far in as their texts do.
-        const edge = this.lists.length === 1 && this.panels() && list.arranged?.groups.some((group) => group.name);
-        return html`<button class="more ${edge ? "edge" : ""}" aria-expanded=${list.open ? "true" : "false"} @click=${toggle}>
-            ${list.open ? this.text("common.less") : this.text("common.more", { n: list.cut })}
+        return html`<button class="more ${where}" aria-expanded=${open ? "true" : "false"} @click=${toggle}>
+            ${open ? this.text("common.less") : this.text("common.more", { n: left })}
         </button>`;
     }
 
     private group(group: Group, key: string, list: number, rest: TemplateResult | typeof nothing): TemplateResult {
         const shown = this.lists[list];
-        // An item the limit leaves out is folded away, unless its whole group is. A rule stands above each item that has
-        // one in sight before it.
-        const whole = group.items.every((item) => shown.extra.has(item.key));
+        // An item the limit leaves out is folded away, and its group says how many there are, even when they are all it
+        // has. A rule stands above each item that has one in sight before it.
+        const left = group.items.filter((item) => shown.extra.has(item.key)).length;
+        const opened = this.expanded.has(key);
         let before = false;
         const items = html`<div class="items">
             ${repeat(
                 group.items,
                 (item) => item.key,
                 (item) => {
-                    const extra = !whole && shown.extra.has(item.key);
+                    const extra = shown.extra.has(item.key);
                     const drawn = this.item(item, `${list} ${item.key}`, shown.config, before);
-                    before ||= !extra || shown.open;
-                    return extra ? this.fold(shown.open, drawn, "extra") : drawn;
+                    before ||= !extra || opened;
+                    return extra ? this.fold(opened, drawn, "extra") : drawn;
                 },
             )}
         </div>`;
+        const more = this.more(key, left, group.name === undefined ? "line" : "head");
         if (group.name === undefined) {
-            return html`<div class="grp">${items}${rest}</div>`;
+            return html`<div class="grp">${items}${more}${rest}</div>`;
         }
         const panel = this.panels() ? "panel" : "";
         if (this.headings() === "plain") {
             const clear = group.key === "done" ? this.clearButton(shown) : nothing;
             return html`<div class="grp ${panel}">
-                <div class="gh"><span class="gh-name" title=${group.name}>${group.name}</span>${clear}</div>
+                <div class="gh"><span class="gh-name" title=${group.name}>${group.name}</span>${more}${clear}</div>
                 ${items}${rest}
             </div>`;
         }
+        // The heading is covered by the button that folds it, as the button for what the limit left out can't be inside
+        // another. That one stands over the cover while the group is open, with a dot between it and the group's count.
         const open = !this.shut.has(key);
+        const over = open ? more : nothing;
         return html`<div class="grp ${panel}">
-            <button class="gh folding" aria-expanded=${open ? "true" : "false"} @click=${() => this.toggle("shut", key)}>
+            <div class="gh folding ${open ? "open" : ""}">
+                <button
+                    class="cover"
+                    aria-label=${group.name}
+                    title=${group.name}
+                    aria-expanded=${open ? "true" : "false"}
+                    @click=${() => this.toggle("shut", key)}
+                ></button>
                 <span class="dot tone-${group.tone}"></span>
-                <span class="gh-name" title=${group.name}>${group.name}</span>
+                <span class="gh-name">${group.name}</span>
+                ${over}${over === nothing ? nothing : html`<span class="sep">·</span>`}
                 <span class="count">${group.items.length}</span>
                 <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
-            </button>
+            </div>
             ${this.fold(open, html`${items}${rest}`)}
         </div>`;
     }
@@ -1305,7 +1312,7 @@ export class ListsCard extends LitElement {
 
     /**
      * Scrolls the lists to show a fold that opened, with the line that opened it, as it may have opened under their edge.
-     * What a list's limit left out opens as many folds at once, down the whole list, so those are left where they are.
+     * What a list's limit left out of a group opens as many folds at once, so those are left where they are.
      */
     private reveal(fold: HTMLElement): void {
         const scroller = fold.closest<HTMLElement>(".list");
@@ -1490,8 +1497,8 @@ export class ListsCard extends LitElement {
                 }
 
                 /* As wide as the card, so the outline is inside them. */
-                .gh.folding:focus-visible,
-                button.more:focus-visible {
+                .gh .cover:focus-visible,
+                button.more.line:focus-visible {
                     outline-offset: -2px;
                     border-radius: 4px;
                 }
@@ -1578,8 +1585,30 @@ export class ListsCard extends LitElement {
                     overflow-wrap: anywhere;
                 }
 
+                /* A heading that folds is covered by its button, and only what the limit left out is a button over it. */
                 .gh.folding {
+                    position: relative;
+                }
+
+                .gh .cover {
+                    position: absolute;
+                    inset: 0;
+                    padding: 0;
+                    border: 0;
+                    background: none;
                     cursor: pointer;
+                }
+
+                .gh.folding > :not(button) {
+                    pointer-events: none;
+                }
+
+                .gh .sep {
+                    flex: none;
+                    margin-inline: -2px;
+                    font-size: 12px;
+                    font-weight: 400;
+                    color: var(--secondary-text-color);
                 }
 
                 .gh-name {
@@ -1622,7 +1651,7 @@ export class ListsCard extends LitElement {
                     transition: transform var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
-                .gh[aria-expanded="true"] .chev,
+                .gh.open .chev,
                 .item.open .act .chev,
                 .item.open .tx-row .chev {
                     transform: rotate(90deg);
@@ -1887,7 +1916,7 @@ export class ListsCard extends LitElement {
                         color: var(--primary-text-color);
                     }
                     button.more:hover,
-                    .gh.folding:hover .chev,
+                    .gh.folding:has(.cover:hover) .chev,
                     button.chev:hover,
                     .item.can .tx:hover,
                     .item.can:has(button.chev:hover) .tx,
@@ -2241,8 +2270,15 @@ export class ListsCard extends LitElement {
                     cursor: pointer;
                 }
 
-                .list-in > button.more.edge {
-                    padding-inline: 10px;
+                /* On a heading's row it is as wide as its text, its own height reaching into the row's padding. */
+                button.more.head {
+                    flex: none;
+                    position: relative;
+                    width: auto;
+                    margin: -5px 0;
+                    padding: 6px 0;
+                    font-weight: 400;
+                    white-space: nowrap;
                 }
 
                 .fold {

@@ -100,13 +100,14 @@ describe("one list", () => {
     });
 
     it("says how many items its limit left out, slides them open on a tap and shut on another", async () => {
-        const element = await card(hassWith(chores), { lists: [{ ...CHORES, limit: 1 }] });
+        const element = await card(hassWith(chores), { lists: [{ ...CHORES, group: "none" as const, limit: 1 }] });
         // What the limit leaves out is drawn folded away, so it can slide open.
         const inSight = () => texts(element, ".fold:not(.open) .ti");
         expect(texts(element, ".ti")).toEqual(["Water the plants", "Dishes", "Laundry"]);
         expect(inSight()).toEqual(["Dishes", "Laundry"]);
         expect(element.shadowRoot!.querySelectorAll(".fold.extra[inert]")).toHaveLength(2);
-        expect(texts(element, ".more")).toEqual(["+ 2 more"]);
+        // Without a heading the button is a line under the items.
+        expect(texts(element, ".more.line")).toEqual(["+ 2 more"]);
         element.shadowRoot!.querySelector<HTMLButtonElement>("button.more")!.click();
         await element.updateComplete;
         expect(inSight()).toEqual([]);
@@ -116,16 +117,89 @@ describe("one list", () => {
         expect(inSight()).toEqual(["Dishes", "Laundry"]);
     });
 
+    it("says on each group's heading what the limit left out of that group, and opens only that", async () => {
+        // The limit keeps the first two items: the late one and today's first. Today's second and the coming one are left out.
+        const tasks = sensor("sensor.chores", "Chores", {
+            tasks: [
+                { title: "Water the plants", due: day(-3) },
+                { title: "Dishes", due: day(0) },
+                { title: "Sweep", due: day(0) },
+                { title: "Laundry", due: day(2) },
+            ],
+        });
+        const element = await card(hassWith(tasks), { lists: [{ ...CHORES, limit: 2 }] });
+        const inSight = () => texts(element, ".fold:not(.open) .ti");
+        // A group left out whole still has its heading, which says how many it has.
+        expect(texts(element, ".gh")).toEqual(["Earlier", "Now + 1 more", "Coming + 1 more"]);
+        expect(element.shadowRoot!.querySelector(".more.line")).toBeNull();
+        expect(inSight()).toEqual(["Sweep", "Laundry"]);
+        element.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.more")[1].click();
+        await element.updateComplete;
+        expect(inSight()).toEqual(["Sweep"]);
+        expect(texts(element, ".gh")).toEqual(["Earlier", "Now + 1 more", "Coming Show less"]);
+    });
+
+    it("has a dot on a folding heading between what the limit left out and the group's count", async () => {
+        const element = await card(hassWith(chores), { headings: "fold", lists: [{ ...CHORES, limit: 1 }] });
+        expect(texts(element, ".gh")).toEqual(["Earlier 1", "Now + 1 more · 1", "Coming + 1 more · 1"]);
+        element.shadowRoot!.querySelector<HTMLButtonElement>("button.more")!.click();
+        await element.updateComplete;
+        const now = element.shadowRoot!.querySelectorAll(".gh.folding")[1];
+        expect(now.textContent!.replace(/\s+/g, " ").trim()).toBe("Now Show less · 1");
+        // The button over the heading opened the items and left the group's own fold alone.
+        const cover = now.querySelector<HTMLButtonElement>("button.cover")!;
+        expect(cover.getAttribute("aria-expanded")).toBe("true");
+        expect(now.nextElementSibling!.hasAttribute("inert")).toBe(false);
+        // A group folded shut has nothing to open, so its heading is only its name and count.
+        cover.click();
+        await element.updateComplete;
+        expect(now.textContent!.replace(/\s+/g, " ").trim()).toBe("Now 1");
+        expect(now.querySelector(".more, .sep")).toBeNull();
+    });
+
+    it("has no button or dot on a folding heading when told to hide what the limit left out", async () => {
+        const element = await card(hassWith(chores), { headings: "fold", lists: [{ ...CHORES, limit: 1, hide_more: true }] });
+        expect(texts(element, ".gh")).toEqual(["Earlier 1"]);
+        expect(element.shadowRoot!.querySelector(".more, .sep")).toBeNull();
+    });
+
+    it("rules off the items a group opens, but not the first of a group left out whole", async () => {
+        const tasks = sensor("sensor.chores", "Chores", {
+            tasks: [
+                { title: "Water the plants", due: day(-3) },
+                { title: "Dishes", due: day(0) },
+                { title: "Sweep", due: day(0) },
+            ],
+        });
+        const element = await card(hassWith(tasks), { lists: [{ ...CHORES, limit: 1 }] });
+        const ruled = () => [...element.shadowRoot!.querySelectorAll(".item")].map((item) => item.classList.contains("ruled"));
+        // Nothing of today's group is in sight, so none of its items has one before it.
+        expect(ruled()).toEqual([false, false, false]);
+        element.shadowRoot!.querySelector<HTMLButtonElement>("button.more")!.click();
+        await element.updateComplete;
+        expect(ruled()).toEqual([false, false, true]);
+    });
+
     it("says nothing of what its limit left out when told to hide it", async () => {
         const element = await card(hassWith(chores), { lists: [{ ...CHORES, limit: 1, hide_more: true }] });
         expect(texts(element, ".ti")).toEqual(["Water the plants"]);
         expect(element.shadowRoot!.querySelector(".more")).toBeNull();
     });
 
-    it("counts beside the title what its limit leaves out too, shown folded or not at all", async () => {
+    it("counts beside the title what its limit leaves out too, unless the list says nothing of it", async () => {
         const list = { ...CHORES, group: "none" as const, limit: 1 };
         expect(texts(await card(hassWith(chores), { title: "Home", lists: [list] }), ".pill")).toEqual(["3"]);
-        expect(texts(await card(hassWith(chores), { title: "Home", lists: [{ ...list, hide_more: true }] }), ".pill")).toEqual(["3"]);
+        expect(texts(await card(hassWith(chores), { title: "Home", lists: [{ ...list, hide_more: true }] }), ".pill")).toEqual(["1"]);
+    });
+
+    it("doesn't count what is over in a list grouped by time, and has no count when everything is", async () => {
+        // The first group is the one that is over, with no tone to say it matters.
+        expect(texts(await card(hassWith(chores), { title: "Home", lists: [CHORES] }), ".pill")).toEqual(["2"]);
+        const over = { ...CHORES, order: ["before" as const] };
+        expect(texts(await card(hassWith(chores), { title: "Home", lists: [over] }), ".pill")).toEqual([]);
+        // A tone that sets the past items off says they are late, not over. Two lists, so no group leads the count.
+        const late = { ...CHORES, before: { name: "Late", tone: "warning" as const } };
+        expect(texts(await card(hassWith(chores), { title: "Home", lists: [late, over] }), ".pill")).toEqual(["3"]);
     });
 
     it("folds each item its limit leaves out of a group that is partly in sight, and rules off every item but the first", async () => {
@@ -166,6 +240,20 @@ describe("several lists", () => {
         expect(texts(element, ".grp:first-child .ti")).toEqual(["Water the plants", "Dishes", "Laundry"]);
         expect(texts(element, ".grp:last-child .empty")).toEqual(["Nothing on the list."]);
     });
+
+    it("each open what their own limit left out, from their own heading", async () => {
+        const element = await card(hassWith(chores, notices), {
+            lists: [
+                { ...CHORES, name: "Home", limit: 1 },
+                { entity: "sensor.notices", attribute: "entries", name: "Town", limit: 1 },
+            ],
+        });
+        expect(texts(element, ".gh")).toEqual(["Home + 2 more", "Town + 1 more"]);
+        element.shadowRoot!.querySelector<HTMLButtonElement>("button.more")!.click();
+        await element.updateComplete;
+        expect(texts(element, ".gh")).toEqual(["Home Show less", "Town + 1 more"]);
+        expect(texts(element, ".fold:not(.open) .ti")).toEqual(["Market day"]);
+    });
 });
 
 describe("an item's text and link", () => {
@@ -198,11 +286,12 @@ describe("an item's text and link", () => {
 
     it("has its folds foldable headings too", async () => {
         const element = await card(hassWith(notices), { headings: "fold", lists: [list] });
-        const heading = element.shadowRoot!.querySelector<HTMLButtonElement>(".gh.folding")!;
+        const heading = element.shadowRoot!.querySelector(".gh.folding")!;
+        const cover = heading.querySelector<HTMLButtonElement>("button.cover")!;
         expect(texts(element, ".gh .count")).toEqual(["1", "1"]);
-        heading.click();
+        cover.click();
         await element.updateComplete;
-        expect(heading.getAttribute("aria-expanded")).toBe("false");
+        expect(cover.getAttribute("aria-expanded")).toBe("false");
         expect(heading.nextElementSibling!.hasAttribute("inert")).toBe(true);
     });
 
