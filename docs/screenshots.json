@@ -185,6 +185,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 7,
                 "title": "Home",
                 "icon": "mdi:checkbox-marked-circle-outline",
                 "lists": [
@@ -217,6 +218,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 8,
                 "title": "Riverside",
                 "icon": "mdi:bullhorn-outline",
                 "layout": "timeline",
@@ -247,6 +249,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 5,
                 "title": "Riverside",
                 "icon": "mdi:bullhorn-outline",
                 "text": "fold",
@@ -279,6 +282,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 7,
                 "title": "Riverside",
                 "icon": "mdi:format-list-bulleted",
                 "text": "fold",
@@ -324,6 +328,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 7,
                 "title": "Upkeep",
                 "icon": "mdi:wrench-clock",
                 "lists": [
@@ -350,6 +355,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 5,
                 "title": "Road works",
                 "lists": [
                     {
@@ -371,6 +377,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 5,
                 "title": "Shopping",
                 "text": "full",
                 "lists": [
@@ -391,6 +398,7 @@
             "width": 480,
             "card": {
                 "type": "custom:lists-card",
+                "list_rows": 6,
                 "title": "Calendar",
                 "icon": "mdi:calendar",
                 "layout": "timeline",

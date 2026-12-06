@@ -8,11 +8,11 @@ export interface HassEntity {
 }
 
 /** One part of an entity's name, as `formatEntityName` puts them together. */
-export interface NamePart {
+interface NamePart {
     type: "entity" | "device" | "area" | "floor";
 }
 
-export interface Connection {
+interface Connection {
     subscribeMessage<T>(callback: (message: T) => void, message: Record<string, unknown>): Promise<() => Promise<void>>;
 }
 

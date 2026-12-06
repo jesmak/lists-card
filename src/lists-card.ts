@@ -1,7 +1,8 @@
 /**
  * lists-card: any list an entity holds, such as tasks, events or notices. Each list says where its items are and which
  * of their keys the card reads. One list is grouped by its items' dates (over, going on, to come), by one of their keys,
- * or not at all. Several lists are a group each. Held to a height, the header stays and the lists scroll under it.
+ * or not at all. Several lists are a group each. The card follows its content on whole rows, its lists scrolling past
+ * `list_rows`. Held to a height, the header stays and the lists scroll under it.
  *
  * The card shows what its sources give and remembers nothing itself. What it changes are to-do lists: an item ticked,
  * added, edited, moved or deleted.
@@ -11,11 +12,10 @@ import type { CSSResultGroup, PropertyValues, TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { CARD_VERSION, DEFAULT_SCROLL_INDICATOR } from "./const";
+import { CARD_VERSION } from "./const";
 import "./editor";
-import { ScrollFade, fadeStyles, scrollIndicator, validScrollIndicator } from "./fade";
+import { ScrollFade, fadeStyles } from "./fade";
 import type { HomeAssistant } from "./hass";
-import { gridMinRows, heightCardSize, heightStyle, validHeight } from "./height";
 import {
     arrange,
     calendarEntities,
@@ -32,10 +32,22 @@ import {
     zoneDay,
 } from "./lists";
 import { browserLanguage, translate } from "./localize/localize";
+import { lookHeader, lookScroll, markBar, revealIn } from "./look";
+import {
+    cardSize,
+    filledHeights,
+    gridRows,
+    heightStyle,
+    listHeight,
+    removedOptions,
+    rowsHeight,
+    validHeight,
+    validListRows,
+    validRows,
+} from "./list-size";
 import { draftOf, hasFeature, moveTarget, saveData } from "./todo";
 import type { Draft, TodoFeature } from "./todo";
-import { drawnScale, fillLimit, filledHeight, filledStyle, heldSpare, spareRoom, validRowStep } from "./rows";
-import { BUCKETS, EDITING, HEADINGS, LAYOUTS, TEXT_MODES } from "./types";
+import { BUCKETS, EDITING, GROUP_LOOKS, HEADINGS, LAYOUTS, TEXT_MODES } from "./types";
 import type {
     Arranged,
     Bucket,
@@ -65,11 +77,15 @@ interface Shown {
     config: ListConfig;
     name: string;
     arranged?: Arranged;
+    /** The list with no limit, which the count beside the title is from. */
+    whole?: Arranged;
     /** A to-do list whose items haven't come yet. */
     loading?: boolean;
     /** How many items the list's limit leaves out, and whether they are shown after all, opened by a tap. */
     cut: number;
     open: boolean;
+    /** The keys of the items the limit leaves out, which are drawn folded away so they slide open. */
+    extra: Set<string>;
 }
 
 /** A ticked to-do item, by its list's entity and its uid: as it was, which keeps its place and its date, and whether it is shown done. */
@@ -97,60 +113,30 @@ interface Editing extends Draft {
     failed?: boolean;
 }
 
-/** The list's own room at its top, above which the spare room of a filled row goes. */
-const LIST_TOP_PX = 4;
 /**
- * A held card's least height: its header, a heading, and the tallest an item gets with its text cut to two lines, with
- * the card's border. Held, an item's title and label keep to one line each, so this is from the config alone, never the
- * data. Measured live from 180 px of card up: the header 44, a heading 24, and an item 85 in rows and 87 in the timeline,
- * where a badge with a year is the taller. A text shown whole has no limit, so a longer one scrolls.
+ * The least rows a card can be held to. Three rows are 184 px, which hold the padding and border (34 px), the header
+ * and the room under it (44) and a panel's heading with one item whose text is cut to two lines (102). Without a
+ * header the same rows hold a timeline's item with its label too. An item with more scrolls.
  */
-const HEADER_PX = 44;
-const HEADING_PX = 24;
-const ITEM_PX = 88;
-const BORDER_PX = 2;
-const LIST_BOTTOM_PX = 12;
+const MIN_ROWS = 3;
+
+/** Under this width the card's padding is 12 px. */
+const NARROW_PX = 400;
 
 const px = (value: string) => parseFloat(value) || 0;
 
-/** The parts the card itself puts in its ha-card, one after another. */
-const CARD_PARTS = [".hd", ".list"].map((part) => `:scope > ${part}`).join(", ");
+/** How much taller a part gets once its folds have slid open or shut: nothing while none is sliding. */
+function slideLeft(part: HTMLElement): number {
+    return [...part.querySelectorAll<HTMLElement>(".fold")]
+        .filter((fold) => !fold.parentElement?.closest(".fold:not(.open)"))
+        .reduce((sum, fold) => {
+            const full = fold.classList.contains("open") ? (fold.firstElementChild?.scrollHeight ?? 0) : 0;
+            return sum + full - fold.getBoundingClientRect().height;
+        }, 0);
+}
 
 /** An icon's name with its set, such as `mdi:home`. Anything else in an icon field is shown as text, such as an emoji. */
 const ICON_NAME = /^[a-z0-9-]+:[a-z0-9-]+$/i;
-
-/**
- * A part's height once the folds inside it have slid open or shut, so the card is on its rows as a slide begins. A shut
- * fold ends at nothing, an open one at its content's own height, which its clipped box doesn't have while it slides.
- * Every part between the list and a fold is a column of blocks with no gaps. Drawn sizes are divided by the card's
- * `scale`, as paddings and margins are in the layout's pixels.
- */
-export function endHeight(part: HTMLElement, scale = 1, own = true): number {
-    // A part with no fold inside is as tall as it is drawn. The list itself never is: it grows to whatever the card is given.
-    if (own && !part.querySelector(".fold")) {
-        return part.getBoundingClientRect().height / scale;
-    }
-    const style = getComputedStyle(part);
-    // A timeline's item lays its parts side by side, so it is as tall as its tallest.
-    const sideBySide = style.display === "flex" && !style.flexDirection.startsWith("column");
-    let height = 0;
-    for (const element of part.children) {
-        const child = element as HTMLElement;
-        const childStyle = getComputedStyle(child);
-        if (childStyle.position === "absolute") {
-            continue;
-        }
-        let own: number;
-        if (child.classList.contains("fold")) {
-            const content = child.firstElementChild?.firstElementChild as HTMLElement | null;
-            own = child.classList.contains("open") && content ? endHeight(content, scale) : 0;
-        } else {
-            own = px(childStyle.marginTop) + endHeight(child, scale) + px(childStyle.marginBottom);
-        }
-        height = sideBySide ? Math.max(height, own) : height + own;
-    }
-    return height + px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
-}
 
 export class ListsCard extends LitElement {
     @property({ attribute: false }) public hass?: HomeAssistant;
@@ -162,10 +148,10 @@ export class ListsCard extends LitElement {
     @state() private shut = new Set<string>();
     /** The items whose text, cut to two lines, has more to show. */
     @state() private cut = new Set<string>();
-    /** While a fold slides, the rows the card fills follow it. */
+    /** While a fold slides, the card's height follows it and the scrollbar's thumb is hidden. */
     @state() private sliding = false;
-    @state() private filled = 0;
-    @state() private spare = 0;
+    /** Whether the card is under NARROW_PX wide, as measured. */
+    @state() private narrow = false;
     /** The to-do lists' items as they last came, those whose subscription failed, and the items just ticked. */
     @state() private todos = new Map<string, TodoItem[]>();
     /** The calendars' events as they last came, by their subscriptions' keys. */
@@ -190,11 +176,11 @@ export class ListsCard extends LitElement {
 
     constructor() {
         super();
-        // Fades the edges of the lists while the card is held to a height and they scroll.
+        // Fades the edges of the lists where they scroll.
         new ScrollFade(
             this,
-            () => (this.heightStyle() ? this.renderRoot.querySelectorAll<HTMLElement>(".list") : []),
-            () => scrollIndicator(this.config ?? {}, DEFAULT_SCROLL_INDICATOR),
+            () => this.renderRoot.querySelectorAll<HTMLElement>(".list"),
+            () => (this.config?.hide_scrollbar ? "fade" : "both"),
         );
     }
 
@@ -235,14 +221,21 @@ export class ListsCard extends LitElement {
         if (config.headings != null && !HEADINGS.includes(config.headings)) {
             throw invalid("invalid_headings");
         }
-        if (!validHeight(config)) {
-            throw invalid("invalid_height");
+        if (config.group_look != null && !GROUP_LOOKS.includes(config.group_look)) {
+            throw invalid("invalid_group_look");
         }
-        if (!validRowStep(config)) {
-            throw invalid("invalid_row_step");
+        const removed = removedOptions(config);
+        if (removed.length > 0) {
+            throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
         }
-        if (!validScrollIndicator(config)) {
-            throw invalid("invalid_scroll_indicator");
+        if (!validRows(config, MIN_ROWS)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(MIN_ROWS)));
+        }
+        if (!validHeight(config, MIN_ROWS)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(MIN_ROWS))));
+        }
+        if (!validListRows(config)) {
+            throw invalid("invalid_list_rows");
         }
         if (config.editing != null && !EDITING.includes(config.editing)) {
             throw invalid("invalid_editing");
@@ -251,12 +244,13 @@ export class ListsCard extends LitElement {
     }
 
     public getCardSize(): number {
-        const items = this.lists.reduce((sum, list) => sum + (list.arranged?.groups.reduce((n, g) => n + g.items.length, 0) ?? 0), 0);
-        return heightCardSize(this.config ?? {}, 1 + Math.max(1, items), this.minimumHeight());
+        return cardSize(this.config ?? {}, this.hasHeader() ? 1 : 0);
     }
 
+    /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
     public getGridOptions(): Record<string, unknown> {
-        return { columns: 12, min_columns: 6, rows: "auto", min_rows: gridMinRows(this.minimumHeight()) };
+        const rows = gridRows(this.config ?? {});
+        return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
     }
 
     private hasHeader(): boolean {
@@ -269,17 +263,8 @@ export class ListsCard extends LitElement {
         return lists.length === 1 && isTodoList(lists[0]) && this.can(lists[0], "create") ? lists[0] : undefined;
     }
 
-    private minimumHeight(): number {
-        return (this.hasHeader() ? HEADER_PX : 0) + this.listTop() + HEADING_PX + ITEM_PX + LIST_BOTTOM_PX + BORDER_PX;
-    }
-
-    /** The list's own room at its top: a little under a header, and as much as at its bottom on a card with none, which is centred. */
-    private listTop(): number {
-        return this.hasHeader() ? LIST_TOP_PX : LIST_BOTTOM_PX;
-    }
-
     private heightStyle(): string {
-        return heightStyle(this.config ?? {}, this.layout, this.minimumHeight());
+        return heightStyle(this.config ?? {}, this.layout);
     }
 
     private layoutMode(): Layout {
@@ -430,15 +415,15 @@ export class ListsCard extends LitElement {
                 colored && arrange(colored, list, Date.now(), names, { timeZone: this.timeZone(), whole, monthName: this.monthName });
             const limited = arrangeBy(config);
             const cut = limited?.hidden ?? 0;
-            const open = cut > 0 && !config.hide_more && this.expanded.has(index);
-            return {
-                config,
-                name,
-                arranged: open ? arrangeBy({ ...config, limit: 0, past_limit: undefined }) : limited,
-                loading,
-                cut,
-                open,
-            };
+            // What the limit leaves out is drawn too, folded away, unless the list never shows it.
+            const folded = cut > 0 && !config.hide_more;
+            const unlimited = cut > 0 ? arrangeBy({ ...config, limit: 0, past_limit: undefined }) : limited;
+            const arranged = folded ? unlimited : limited;
+            const within = new Set(limited?.groups.flatMap((group) => group.items.map((item) => item.key)));
+            const extra = new Set(
+                folded ? arranged?.groups.flatMap((group) => group.items.map((item) => item.key)).filter((key) => !within.has(key)) : [],
+            );
+            return { config, name, arranged, whole: unlimited, loading, cut, open: folded && this.expanded.has(index), extra };
         });
     }
 
@@ -657,9 +642,9 @@ export class ListsCard extends LitElement {
                 : Math.max(
                       0,
                       ...this.lists.flatMap((list) => {
-                          const pen = this.can(list.config, "update") ? 28 : 0;
+                          const pen = this.can(list.config, "update") ? 32 : 0;
                           return (list.arranged?.groups.flatMap((group) => group.items) ?? []).map(
-                              (item) => (item.link ? 28 : 0) + (item.uid !== undefined ? pen : 0) + (fold && item.text ? 20 : 0),
+                              (item) => (item.link ? 32 : 0) + (item.uid !== undefined ? pen : 0) + (fold && item.text ? 26 : 0),
                           );
                       }),
                   );
@@ -674,9 +659,11 @@ export class ListsCard extends LitElement {
         return html`
             <ha-card style=${this.cardStyle()} class=${this.cardClass()} @transitionend=${this.slid}>
                 ${this.header()}
-                <div class="list">
-                    ${this.lists.length === 0 ? html`<div class="empty">${this.text("common.no_lists")}</div>` : nothing}
-                    ${this.lists.map((list, index) => (several ? this.listAsGroup(list, index) : this.listGroups(list, index)))}
+                <div class="list look-scroll">
+                    <div class="list-in">
+                        ${this.lists.length === 0 ? html`<div class="empty">${this.text("common.no_lists")}</div>` : nothing}
+                        ${this.lists.map((list, index) => (several ? this.listAsGroup(list, index) : this.listGroups(list, index)))}
+                    </div>
                 </div>
             </ha-card>
         `;
@@ -687,9 +674,9 @@ export class ListsCard extends LitElement {
             return nothing;
         }
         const title = this.config?.title ?? "";
-        return html`<div class="hd">
-            ${this.config?.icon ? html`<ha-icon class="hd-icon" icon=${this.config.icon}></ha-icon>` : nothing}
-            <div class="hd-title" title=${title}>${title}</div>
+        return html`<div class="look-header hd">
+            ${this.config?.icon ? html`<span class="look-disc"><ha-icon icon=${this.config.icon}></ha-icon></span>` : nothing}
+            <div class="look-title" title=${title}>${title}</div>
             ${this.pill()} ${this.addButton()}
         </div>`;
     }
@@ -700,7 +687,7 @@ export class ListsCard extends LitElement {
             return nothing;
         }
         return html`<button
-            class="hd-add"
+            class="ibtn hd-add"
             title=${this.text("common.add_item")}
             aria-label=${this.text("common.add_item")}
             @click=${() => this.edit(list)}
@@ -711,11 +698,11 @@ export class ListsCard extends LitElement {
 
     /**
      * Beside the title: how many items the first group has, with its name, when its tone says it matters, as "2 late"
-     * does. Otherwise the number of items on the card that aren't done.
+     * does. Otherwise the number of items on the card that aren't done. Both count what a list's limit leaves out too.
      */
     private pill(): TemplateResult | typeof nothing {
         // What is done is not counted.
-        const groups = this.lists.flatMap((list) => list.arranged?.groups ?? []);
+        const groups = this.lists.flatMap((list) => list.whole?.groups ?? []);
         const count = groups.reduce((sum, group) => sum + group.items.filter((item) => item.bucket !== "done").length, 0);
         if (count === 0) {
             return nothing;
@@ -727,7 +714,19 @@ export class ListsCard extends LitElement {
         return html`<span class="pill">${count}</span>`;
     }
 
-    /** One list on the card: its groups are the card's groups. */
+    /** Whether a named group is a panel. Left to the card, it is one when the card has more than one such group. */
+    private panels(): boolean {
+        const look = this.config?.group_look ?? "panel";
+        if (look !== "auto") {
+            return look === "panel";
+        }
+        if (this.lists.length !== 1) {
+            return this.lists.length > 1;
+        }
+        return (this.lists[0].arranged?.groups.filter((group) => group.name !== undefined).length ?? 0) > 1;
+    }
+
+    /** One list on the card: its groups are the card's groups. A group the limit leaves out whole is folded away as one. */
     private listGroups(list: Shown, index: number): TemplateResult | typeof nothing {
         if (list.loading) {
             return nothing;
@@ -737,7 +736,10 @@ export class ListsCard extends LitElement {
         if (groups.length === 0) {
             return html`${adding}${adding === nothing ? html`<div class="empty">${this.emptyText(list)}</div>` : nothing}`;
         }
-        return html`${adding}${groups.map((group) => this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group)))}
+        return html`${adding}${groups.map((group) => {
+            const drawn = this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group));
+            return group.items.every((item) => list.extra.has(item.key)) ? this.fold(list.open, drawn, "extra") : drawn;
+        })}
         ${this.more(list, index)}`;
     }
 
@@ -771,53 +773,76 @@ export class ListsCard extends LitElement {
                 expanded.add(index);
             }
             this.expanded = expanded;
+            this.slide();
         };
-        return html`<button class="more" aria-expanded=${list.open ? "true" : "false"} @click=${toggle}>
+        // Among a single list's panels it stands under them, where it starts as far in as their texts do.
+        const edge = this.lists.length === 1 && this.panels() && list.arranged?.groups.some((group) => group.name);
+        return html`<button class="more ${edge ? "edge" : ""}" aria-expanded=${list.open ? "true" : "false"} @click=${toggle}>
             ${list.open ? this.text("common.less") : this.text("common.more", { n: list.cut })}
         </button>`;
     }
 
     private group(group: Group, key: string, list: number, rest: TemplateResult | typeof nothing): TemplateResult {
+        const shown = this.lists[list];
+        // An item the limit leaves out is folded away, unless its whole group is. A rule stands above each item that has
+        // one in sight before it.
+        const whole = group.items.every((item) => shown.extra.has(item.key));
+        let before = false;
         const items = html`<div class="items">
             ${repeat(
                 group.items,
                 (item) => item.key,
-                (item) => this.item(item, `${list} ${item.key}`, this.lists[list].config),
+                (item) => {
+                    const extra = !whole && shown.extra.has(item.key);
+                    const drawn = this.item(item, `${list} ${item.key}`, shown.config, before);
+                    before ||= !extra || shown.open;
+                    return extra ? this.fold(shown.open, drawn, "extra") : drawn;
+                },
             )}
         </div>`;
         if (group.name === undefined) {
             return html`<div class="grp">${items}${rest}</div>`;
         }
+        const panel = this.panels() ? "panel" : "";
         if (this.headings() === "plain") {
-            const clear = group.key === "done" ? this.clearButton(this.lists[list]) : nothing;
-            return html`<div class="grp">
+            const clear = group.key === "done" ? this.clearButton(shown) : nothing;
+            return html`<div class="grp ${panel}">
                 <div class="gh"><span class="gh-name" title=${group.name}>${group.name}</span>${clear}</div>
                 ${items}${rest}
             </div>`;
         }
         const open = !this.shut.has(key);
-        return html`<div class="grp">
+        return html`<div class="grp ${panel}">
             <button class="gh folding" aria-expanded=${open ? "true" : "false"} @click=${() => this.toggle("shut", key)}>
                 <span class="dot tone-${group.tone}"></span>
                 <span class="gh-name" title=${group.name}>${group.name}</span>
                 <span class="count">${group.items.length}</span>
-                <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
+                <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
             </button>
             ${this.fold(open, html`${items}${rest}`)}
         </div>`;
     }
 
-    private item(item: Placed, key: string, list: ListConfig): TemplateResult {
+    private item(item: Placed, key: string, list: ListConfig, ruled = false): TemplateResult {
         const editable = item.uid !== undefined && this.can(list, "update");
         if (editable && this.editing?.entity === list.entity && this.editing.uid === item.uid) {
-            return this.openItem(item, list);
+            return this.openItem(item, list, ruled);
         }
         const mode = this.textMode();
         const open = this.opened.has(key);
         // A tap opens what isn't in sight: a folded text, or the rest of one cut to two lines.
         const can = Boolean(item.text) && (mode === "fold" || (mode === "clamp" && (open || this.cut.has(key))));
         const done = item.uid !== undefined && this.shownDone(list, item);
-        const classes = ["item", this.layoutMode(), `tone-${item.tone}`, open && "open", can && "can", done && "done"]
+        const classes = [
+            "item",
+            this.layoutMode(),
+            `tone-${item.tone}`,
+            open && "open",
+            can && "can",
+            done && "done",
+            ruled && "ruled",
+            item.color && "lined",
+        ]
             .filter(Boolean)
             .join(" ");
         const tick = item.uid === undefined ? nothing : this.tickBox(list, item, done);
@@ -825,7 +850,7 @@ export class ListsCard extends LitElement {
         // Selecting a part of the text to copy it ends in a click too, which leaves the text as it is
         const toggleText = can ? () => getSelection()?.toString() || this.toggle("opened", key) : undefined;
         const source = item.link
-            ? html`<a class="src" href=${item.link} target="_blank" rel="noreferrer" title=${this.text("common.open_source")}
+            ? html`<a class="ibtn src" href=${item.link} target="_blank" rel="noreferrer" title=${this.text("common.open_source")}
                   ><ha-icon icon="mdi:open-in-new"></ha-icon
               ></a>`
             : nothing;
@@ -834,15 +859,10 @@ export class ListsCard extends LitElement {
         const chevron =
             item.text && mode !== "full"
                 ? can
-                    ? html`<button
-                          class="chev ${editable ? "by-pen" : ""}"
-                          aria-label=${item.title}
-                          aria-expanded=${open ? "true" : "false"}
-                          @click=${toggle}
-                      >
-                          <ha-icon icon="mdi:chevron-down"></ha-icon>
+                    ? html`<button class="chev" aria-label=${item.title} aria-expanded=${open ? "true" : "false"} @click=${toggle}>
+                          <ha-icon icon="mdi:chevron-right"></ha-icon>
                       </button>`
-                    : html`<ha-icon class="chev idle ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>`
+                    : html`<ha-icon class="chev idle" icon="mdi:chevron-right"></ha-icon>`
                 : nothing;
         const text = item.text
             ? html`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key} @click=${toggleText}>${item.text}</div>`
@@ -855,7 +875,7 @@ export class ListsCard extends LitElement {
         // A to-do item the card may change opens in the editor from a button of its own, so a tap only opens its text.
         const pen = editable
             ? html`<button
-                  class="pen"
+                  class="ibtn pen"
                   title=${this.text("common.edit_item")}
                   aria-label=${`${this.text("common.edit_item")}: ${item.title}`}
                   @click=${() => this.edit(list, item)}
@@ -910,9 +930,11 @@ export class ListsCard extends LitElement {
     }
 
     /** A to-do item open in the editor, which takes the place of its date and text and shows the whole text. */
-    private openItem(item: Placed, list: ListConfig): TemplateResult {
+    private openItem(item: Placed, list: ListConfig, ruled: boolean): TemplateResult {
         const done = this.shownDone(list, item);
-        const classes = ["item", this.layoutMode(), `tone-${item.tone}`, done && "done", "editing"].filter(Boolean).join(" ");
+        const classes = ["item", this.layoutMode(), `tone-${item.tone}`, done && "done", "editing", ruled && "ruled", item.color && "lined"]
+            .filter(Boolean)
+            .join(" ");
         const tick = this.tickBox(list, item, done);
         const editor = this.editor(list);
 
@@ -1059,10 +1081,13 @@ export class ListsCard extends LitElement {
         return button === nothing ? nothing : html`<div class="clear-row">${button}</div>`;
     }
 
-    /** The line beside an item, in its list's or calendar's colour, or the theme's primary colour when it has none. */
-    private accent(item: Placed): TemplateResult {
+    /**
+     * The line beside an item, in its list's or calendar's colour. In rows only an item with a colour has one. The
+     * timeline's badge always does, in the theme's primary colour when the item has none.
+     */
+    private accent(item: Placed, always = false): TemplateResult | typeof nothing {
         const color = cssColor(item.color);
-        return html`<span class="acc" style=${color ? `--lc-acc: ${color}` : ""}></span>`;
+        return color || always ? html`<span class="acc" style=${color ? `--lc-acc: ${color}` : ""}></span>` : nothing;
     }
 
     /** A to-do item's round tick. On a list that can't be changed it only shows whether the item is done. */
@@ -1217,7 +1242,7 @@ export class ListsCard extends LitElement {
      */
     private badge(item: Placed): TemplateResult {
         // The line beside the item is the badge's own, so it is always as tall as the badge, whatever stands beside it.
-        const line = this.accent(item);
+        const line = this.accent(item, true);
         const start = item.start ?? item.end;
         if (!start) {
             return html`<div class="badge">
@@ -1256,11 +1281,42 @@ export class ListsCard extends LitElement {
         this[which] = keys;
         // Only a fold slides. A text cut to two lines opens at once.
         if (which === "shut" || this.textMode() === "fold") {
-            this.sliding = true;
-            window.clearTimeout(this.slideTimer);
-            // The slide's end lifts it. Without a slide, as with reduced motion, there is no end to wait for.
-            this.slideTimer = window.setTimeout(() => (this.sliding = false), 1000);
+            this.slide();
         }
+    }
+
+    /** A fold set sliding, until its slide ends, or a second in case no end comes. */
+    private slide(): void {
+        this.sliding = true;
+        window.clearTimeout(this.slideTimer);
+        this.slideTimer = window.setTimeout(() => (this.sliding = false), 1000);
+        // With motion reduced nothing slides and no slide ends, so what opened is shown once it is drawn.
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+            const before = new Set(this.renderRoot.querySelectorAll(".fold.open"));
+            void this.updateComplete.then(() =>
+                requestAnimationFrame(() => {
+                    this.renderRoot.querySelectorAll<HTMLElement>(".fold.open").forEach((fold) => !before.has(fold) && this.reveal(fold));
+                    window.clearTimeout(this.slideTimer);
+                    this.sliding = false;
+                }),
+            );
+        }
+    }
+
+    /**
+     * Scrolls the lists to show a fold that opened, with the line that opened it, as it may have opened under their edge.
+     * What a list's limit left out opens as many folds at once, down the whole list, so those are left where they are.
+     */
+    private reveal(fold: HTMLElement): void {
+        const scroller = fold.closest<HTMLElement>(".list");
+        if (!scroller || fold.classList.contains("extra")) {
+            return;
+        }
+        const opener = fold.previousElementSibling;
+        // A fold that ends its panel is shown with the panel's end, so the list can come to rest at its own.
+        const panel = fold.parentElement;
+        const last = panel?.classList.contains("panel") && panel.lastElementChild === fold ? panel : fold;
+        revealIn(scroller, opener instanceof HTMLElement ? opener : fold, last);
     }
 
     private readonly slid = (event: TransitionEvent): void => {
@@ -1268,6 +1324,10 @@ export class ListsCard extends LitElement {
         if (event.propertyName !== "grid-template-rows" || !fold.classList?.contains("fold")) {
             return;
         }
+        if (fold.classList.contains("open")) {
+            this.reveal(fold);
+        }
+        // Another fold may still be sliding, as one reversed halfway ends before the one opening beside it.
         const moving = [...this.renderRoot.querySelectorAll(".fold")].some((f) => f !== fold && (f.getAnimations?.().length ?? 0) > 0);
         if (!moving) {
             window.clearTimeout(this.slideTimer);
@@ -1276,8 +1336,8 @@ export class ListsCard extends LitElement {
     };
 
     /** Content that slides open and shut. A shut one stays in the page, so the change can be animated. */
-    private fold(isOpen: boolean, content: TemplateResult | typeof nothing): TemplateResult {
-        return html`<div class="fold ${isOpen ? "open" : ""}" ?inert=${!isOpen}>
+    private fold(isOpen: boolean, content: TemplateResult | typeof nothing, classes = ""): TemplateResult {
+        return html`<div class="fold ${classes} ${isOpen ? "open" : ""}" ?inert=${!isOpen}>
             <div class="fold-in"><div class="fold-body">${content}</div></div>
         </div>`;
     }
@@ -1285,7 +1345,13 @@ export class ListsCard extends LitElement {
     private measureSoon(): void {
         cancelAnimationFrame(this.frame ?? 0);
         this.frame = requestAnimationFrame(() => {
-            // A change in which texts are cut draws the card again, and the rows are filled on that render's own frame.
+            markBar(this, this.renderRoot.querySelector<HTMLElement>(".look-scroll"));
+            const width = this.renderRoot.querySelector<HTMLElement>("ha-card")?.offsetWidth ?? 0;
+            // A change in the card's padding, or in which texts are cut, draws the card again, and that render measures on.
+            if (width > 0 && width < NARROW_PX !== this.narrow) {
+                this.narrow = !this.narrow;
+                return;
+            }
             if (!this.findCut()) {
                 this.fillRows();
             }
@@ -1313,76 +1379,58 @@ export class ListsCard extends LitElement {
         return true;
     }
 
+    /**
+     * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
+     * that leaves over goes to a list that scrolls, and otherwise is under the lists, or on a card with no header above
+     * and below them. The height is the one the card comes to once its folds have slid, so it slides there with them.
+     */
     private fillRows(): void {
         const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
-        if (!card || !card.clientWidth) {
+        const list = card?.querySelector<HTMLElement>(":scope > .list");
+        if (!card || !list) {
             return;
         }
-        const limit = fillLimit(this.config ?? {}, this.layout, this.minimumHeight());
-        const held = !limit && Boolean(heightStyle(this.config ?? {}, this.layout, this.minimumHeight()));
-        if (!limit && !held) {
-            if (this.filled) this.filled = 0;
-            if (this.spare) this.spare = 0;
+        if (this.layout !== "grid" || this.heightStyle() !== "") {
+            card.style.minHeight = "";
+            list.style.removeProperty("max-height");
             return;
         }
-        const scale = drawnScale(card);
-        // The card's parts one after another, never the card's own height, which is the min-height set here, and only its
-        // own parts, never an element a theme adds to it. The list counts as its folds will end.
         const style = getComputedStyle(card);
-        let content = px(style.borderTopWidth) + px(style.borderBottomWidth) + px(style.paddingTop) + px(style.paddingBottom);
-        for (const part of card.querySelectorAll<HTMLElement>(CARD_PARTS)) {
-            const partStyle = getComputedStyle(part);
-            const height = part.classList.contains("list") ? endHeight(part, scale, false) : part.getBoundingClientRect().height / scale;
-            content += px(partStyle.marginTop) + height + px(partStyle.marginBottom);
-        }
-        // The spare room as drawn now, above and below the lists, which while a slide goes on is somewhere between the old
-        // and the new.
-        const list = card.querySelector<HTMLElement>(":scope > .list");
-        if (list) {
-            const listStyle = getComputedStyle(list);
-            content -= Math.max(0, px(listStyle.paddingTop) - this.listTop()) + Math.max(0, px(listStyle.paddingBottom) - LIST_BOTTOM_PX);
-        }
-        // Held to a height, less than a row to spare is spread as on filled rows, and more goes under the lists.
-        if (held) {
-            const spare = heldSpare(card.getBoundingClientRect().height / scale, content);
-            if (this.filled) this.filled = 0;
-            if (spare !== this.spare) this.spare = spare;
-            return;
-        }
-        const filled = filledHeight(content, this.config ?? {}, limit);
-        const spare = spareRoom(filled, content);
-        if (filled !== this.filled) {
-            this.filled = filled;
-        }
-        if (spare !== this.spare) {
-            this.spare = spare;
+        const header = card.querySelector<HTMLElement>(":scope > .hd");
+        // All of the card but its lists. With no header the lists are centred, so their place says nothing.
+        const rest =
+            px(style.paddingTop) +
+            px(style.borderTopWidth) +
+            (header ? header.getBoundingClientRect().height + px(getComputedStyle(list).marginTop) : 0) +
+            px(style.paddingBottom) +
+            px(style.borderBottomWidth);
+        // A scroll height is a whole number, so a list that shows all of its content is measured by its box.
+        const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : list.getBoundingClientRect().height) + slideLeft(list);
+        const fill = filledHeights(rest, tall, listHeight(this.config ?? {}));
+        card.style.minHeight = `${fill.card}px`;
+        if (fill.list === undefined) {
+            list.style.removeProperty("max-height");
+        } else {
+            list.style.maxHeight = `${fill.list}px`;
         }
     }
 
-    /**
-     * The card's inline style: the height it is held to, or the rows it fills up to any limit, with their spare room, or a
-     * held card's when it is less than a row. Under a header the room goes between it and the lists. A card with no header
-     * is centred instead, the room split so the lists stand as far from the card's top as from its bottom.
-     */
+    /** The card's inline style: the height it is held to, or the most its lists take while it follows its content. */
     private cardStyle(): string {
-        const style = [filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled)];
-        if (this.filled || this.spare) {
-            // With no header the list has as much room at its top as at its bottom, so the spare room is split in half.
-            const top = this.hasHeader() ? this.spare : Math.floor(this.spare / 2);
-            style.push(`--lc-spare: ${top}px`, `--lc-spare-bottom: ${this.spare - top}px`);
-        }
+        const style = [this.heightStyle() || `--lc-list: ${listHeight(this.config ?? {})}px`];
         if (this.titleButtonsPx) {
             style.push(`--lc-title-buttons: ${this.titleButtonsPx}px`);
         }
-        return style.filter(Boolean).join("; ");
+        return style.join("; ");
     }
 
     private cardClass(): string {
         // Without a single icon or tick on the card, the rows give its column up.
         const icons = this.lists.some((list) => list.arranged?.groups.some((group) => group.items.some((item) => item.icon || item.uid)));
         return [
-            this.heightStyle() && "held",
-            this.sliding && "sliding",
+            this.heightStyle() ? "held" : "follows",
+            this.sliding && "look-sliding",
+            this.narrow && "narrow",
             !icons && "no-icons",
             this.titleButtonsPx && "rows-buttons",
             !this.hasHeader() && "no-header",
@@ -1404,72 +1452,112 @@ export class ListsCard extends LitElement {
 
     static get styles(): CSSResultGroup {
         return [
+            lookHeader,
+            lookScroll,
             css`
                 /*
                  * A column, so that with a height of its own, given in the options or by the dashboard's grid, the
                  * header keeps its place and the lists scroll in what is left.
                  */
                 ha-card {
-                    /* ha-card's own transition covers every property, so a change in the rows filled would animate. Only a slide does. */
+                    /* ha-card's own transition covers every property, so a change of its height would animate. Only a slide does. */
                     transition: none;
                     box-sizing: border-box;
                     display: flex;
                     flex-direction: column;
                     overflow: hidden;
+                    padding: 16px;
                     container-type: inline-size;
                     --lc-warning: var(--warning-color, #ffa600);
                     --lc-highlight: var(--success-color, #43a047);
                 }
 
-                .hd {
-                    flex: none;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    padding: 12px 16px 0;
-                    min-height: 32px;
+                /* Under 400 px the card's padding is 12 px, with the scrollbar in its middle. */
+                ha-card.narrow {
+                    padding: 12px;
+                    --look-pad: 12px;
                 }
 
-                .hd-icon {
-                    flex: none;
-                    color: var(--state-icon-color);
+                /* A card with no header has no title to set its lists off, so they stand centred in any room left over. */
+                ha-card.no-header {
+                    justify-content: center;
                 }
 
-                .hd-title {
-                    flex: 1 1 auto;
-                    min-width: 0;
-                    font-size: var(--ha-card-header-font-size, 18px);
-                    line-height: 1.4;
+                button:focus-visible,
+                .src:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: 1px;
                 }
 
+                /* As wide as the card, so the outline is inside them. */
+                .gh.folding:focus-visible,
+                button.more:focus-visible {
+                    outline-offset: -2px;
+                    border-radius: 4px;
+                }
+
+                /* The count beside the title. The header holds it and a to-do list's +, as the + alone would hide what is waiting. */
                 .pill {
                     flex: none;
                     font-size: 12px;
-                    font-weight: 500;
+                    line-height: 18px;
+                    padding: 0 8px;
+                    border-radius: 999px;
                     white-space: nowrap;
-                    border-radius: 10px;
-                    padding: 1px 8px;
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.1);
+                    color: var(--secondary-text-color);
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                 }
 
                 .pill.tone-warning {
-                    background: color-mix(in srgb, var(--lc-warning) 24%, transparent);
+                    color: var(--lc-warning);
+                    background: color-mix(in srgb, var(--lc-warning) 15%, transparent);
                 }
 
                 .pill.tone-highlight {
-                    background: color-mix(in srgb, var(--lc-highlight) 24%, transparent);
+                    color: var(--lc-highlight);
+                    background: color-mix(in srgb, var(--lc-highlight) 15%, transparent);
                 }
 
-                /* The room a whole row leaves over goes under the header, or above and below the lists on a card with none. */
+                /*
+                 * The lists are as tall as their items, and scroll in a card that has less room. The room above them
+                 * is a margin, so the scrollbar starts where the first item does. At their start they reach into the
+                 * card's padding, so a focus ring there is whole.
+                 */
                 .list {
-                    flex: 1 1 auto;
+                    flex: 0 1 auto;
                     min-height: 0;
-                    padding: calc(4px + var(--lc-spare, 0px)) 0 calc(12px + var(--lc-spare-bottom, 0px));
+                    margin-top: 12px;
+                    margin-inline-start: -6px;
+                    padding-inline-start: 6px;
                 }
 
-                .grp + .grp {
-                    border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-                    margin-top: 4px;
+                .no-header > .list {
+                    margin-top: 0;
+                }
+
+                /* Following its content, the card lets its lists grow to the height the config gives them. */
+                .follows > .list {
+                    max-height: var(--lc-list);
+                }
+
+                /*
+                 * The groups are 10 px apart. Each has the room under it, as a group folded away takes its own with it,
+                 * and the lists take the last one's back.
+                 */
+                .list-in {
+                    margin-bottom: -10px;
+                }
+
+                .list-in > :not(.fold),
+                .fold-body > .grp {
+                    margin-bottom: 10px;
+                }
+
+                /* A named group is a panel, its name the first line, so what belongs to the group is plain to see. */
+                .panel {
+                    padding: 4px 10px;
+                    border-radius: 10px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
                 }
 
                 .gh {
@@ -1478,28 +1566,19 @@ export class ListsCard extends LitElement {
                     gap: 8px;
                     box-sizing: border-box;
                     width: 100%;
-                    padding: 6px 16px 2px;
+                    padding: 6px 0;
                     font: inherit;
-                    font-size: 11px;
-                    font-weight: 500;
-                    line-height: 16px;
-                    letter-spacing: 0.08em;
-                    text-transform: uppercase;
+                    font-size: 14px;
+                    font-weight: 600;
+                    line-height: 18px;
                     text-align: start;
-                    color: var(--secondary-text-color);
+                    color: var(--primary-text-color);
                     background: none;
                     border: 0;
                     overflow-wrap: anywhere;
                 }
 
                 .gh.folding {
-                    min-height: 36px;
-                    padding: 4px 12px 4px 16px;
-                    font-size: 14px;
-                    line-height: 20px;
-                    letter-spacing: normal;
-                    text-transform: none;
-                    color: var(--primary-text-color);
                     cursor: pointer;
                 }
 
@@ -1535,6 +1614,7 @@ export class ListsCard extends LitElement {
                     opacity: 0.5;
                 }
 
+                /* Points right while what it opens is shut, and turns down as it opens. */
                 .chev {
                     flex: none;
                     --mdc-icon-size: 20px;
@@ -1542,13 +1622,10 @@ export class ListsCard extends LitElement {
                     transition: transform var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
-                .gh[aria-expanded="false"] .chev {
-                    transform: rotate(-90deg);
-                }
-
+                .gh[aria-expanded="true"] .chev,
                 .item.open .act .chev,
                 .item.open .tx-row .chev {
-                    transform: rotate(180deg);
+                    transform: rotate(90deg);
                 }
 
                 .chev.idle {
@@ -1557,7 +1634,17 @@ export class ListsCard extends LitElement {
 
                 .item {
                     position: relative;
-                    padding: 4px 16px;
+                    padding: 6px 0;
+                }
+
+                /* In a panel a rule stands above each item but the first in sight. */
+                .panel .item.ruled::before {
+                    content: "";
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
                 }
 
                 /* An item's text opens from its chevron, a button, and from a click on the text. */
@@ -1571,11 +1658,6 @@ export class ListsCard extends LitElement {
                     cursor: pointer;
                 }
 
-                button.chev:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: 1px;
-                }
-
                 .item.can .tx {
                     cursor: pointer;
                 }
@@ -1584,11 +1666,7 @@ export class ListsCard extends LitElement {
                     opacity: 0.6;
                 }
 
-                /*
-                 * A dimmed badge stays solid and dims its texts, or the timeline's line would show through it. An open
-                 * editor isn't dimmed either. Both rules are as strong as the one above, so they win by coming after it.
-                 */
-                .tone-dimmed > .badge,
+                /* An open editor isn't dimmed. The rule is as strong as the one above, so it wins by coming after it. */
                 .tone-dimmed > .editor {
                     opacity: 1;
                 }
@@ -1596,10 +1674,6 @@ export class ListsCard extends LitElement {
                 /* In the timeline the editor is inside the item's body, which an open item leaves undimmed. */
                 .tone-dimmed.editing > .body {
                     opacity: 1;
-                }
-
-                .tone-dimmed > .badge > * {
-                    opacity: 0.6;
                 }
 
                 /* The date and the buttons go to a line of their own when the title has too little room beside them. */
@@ -1612,15 +1686,17 @@ export class ListsCard extends LitElement {
                     min-height: 24px;
                 }
 
+                /* As wide as its icon or tick, so those start where the group's heading does. */
                 .ic {
                     flex: none;
-                    width: 24px;
+                    width: 20px;
                     line-height: 24px;
                     text-align: center;
                     color: var(--state-icon-color);
                     --mdc-icon-size: 20px;
                 }
 
+                /* An emoji stands in for an icon, so it is sized as one, not as a text. */
                 .emoji {
                     font-size: 17px;
                 }
@@ -1671,11 +1747,21 @@ export class ListsCard extends LitElement {
                     justify-content: flex-end;
                     align-items: center;
                     height: 24px;
-                    margin-right: -5px;
+                    margin-right: -6px;
                 }
 
                 .rows-buttons .line > .act {
                     min-width: var(--lc-title-buttons);
+                }
+
+                /* Outside a panel the row ends at the card's padding, where the scrollbar is, so the buttons keep 3 px off it. */
+                .grp:not(.panel) .act {
+                    margin-right: -3px;
+                }
+
+                .grp:not(.panel) .gh > .chev,
+                .grp:not(.panel) .tx-row > .chev {
+                    margin-right: 3px;
                 }
 
                 /* A text cut to two lines, with the chevron that opens it at the end of its row. */
@@ -1692,28 +1778,54 @@ export class ListsCard extends LitElement {
 
                 /*
                  * The chevron stands between the two lines of the cut text, and stays there once it is open. Moved, not
-                 * pushed down, so a row whose text is a single line is no taller for its hidden chevron.
+                 * pushed down, so a row whose text is a single line is no taller for its hidden chevron. Under an
+                 * item's pencil it is centred on it, as both are centred 10 px from the text's edge.
                  */
                 .tx-row > .chev {
                     position: relative;
                     top: 7px;
                 }
 
-                /* Under an item's pencil, the chevron is centred on it: the pencil is 26 px, the chevron 20, and both end at the text's edge. */
-                .tx-row > .chev.by-pen {
-                    margin-right: 3px;
-                }
-
-                .src {
-                    position: relative;
+                /* A round icon button: the header's +, an item's link and pencil, the editor's own. */
+                .ibtn {
+                    flex: none;
                     display: grid;
                     place-items: center;
-                    width: 28px;
-                    height: 28px;
-                    margin: -2px 0;
+                    box-sizing: border-box;
+                    width: 32px;
+                    height: 32px;
+                    margin: 0;
+                    padding: 0;
+                    border: 0;
                     border-radius: 50%;
+                    background: none;
                     color: var(--secondary-text-color);
-                    --mdc-icon-size: 18px;
+                    cursor: pointer;
+                    --mdc-icon-size: 20px;
+                }
+
+                .ibtn ha-icon {
+                    display: flex;
+                }
+
+                .ibtn:disabled {
+                    opacity: 0.35;
+                    cursor: default;
+                }
+
+                /* On an item's title row, 24 px high, the buttons reach into the item's own padding. */
+                .act > .ibtn {
+                    margin: -4px 0;
+                }
+
+                /* A chevron is as wide as its icon, so it gives back what the row was pulled out by. */
+                .act > .chev {
+                    margin-right: 6px;
+                }
+
+                /* The header's +, its icon ending where the items' buttons' icons do. */
+                .hd-add {
+                    margin-right: -6px;
                 }
 
                 /* A to-do item's tick: a ring, filled in the highlight colour once done. */
@@ -1742,9 +1854,8 @@ export class ListsCard extends LitElement {
                     cursor: pointer;
                 }
 
-                button.tick:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: 2px;
+                .ic > .tick {
+                    margin: 2px 0;
                 }
 
                 .tick ha-icon {
@@ -1770,31 +1881,9 @@ export class ListsCard extends LitElement {
                     text-decoration: line-through;
                 }
 
-                /* The header's +, its icon ending where the pill's text does, as the item buttons' icons do. */
-                .hd-add {
-                    flex: none;
-                    display: grid;
-                    place-items: center;
-                    width: 32px;
-                    height: 32px;
-                    margin: -4px -9px -4px -6px;
-                    padding: 0;
-                    border: 0;
-                    border-radius: 50%;
-                    background: none;
-                    color: var(--secondary-text-color);
-                    cursor: pointer;
-                }
-
                 @media (hover: hover) {
-                    .hd-add:hover,
-                    .ibtn:hover:not(:disabled),
-                    .src:hover {
+                    .ibtn:hover:not(:disabled) {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
-                        color: var(--primary-text-color);
-                    }
-                    .pen:hover {
-                        background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
                         color: var(--primary-text-color);
                     }
                     button.more:hover,
@@ -1817,7 +1906,8 @@ export class ListsCard extends LitElement {
                         border-color: var(--secondary-text-color);
                         background: var(--secondary-text-color);
                     }
-                    .tbtn:not(.fill):not(:disabled):hover {
+                    .tbtn:not(.fill):not(:disabled):hover,
+                    .clear:hover {
                         text-decoration: underline;
                     }
                     .tbtn.fill:not(:disabled):hover {
@@ -1831,7 +1921,7 @@ export class ListsCard extends LitElement {
                     display: flex;
                     flex-direction: column;
                     gap: 10px;
-                    padding: 8px 0 6px 34px;
+                    padding: 8px 0 6px 30px;
                 }
 
                 .timeline .editor,
@@ -1861,7 +1951,7 @@ export class ListsCard extends LitElement {
                     font: inherit;
                     font-size: 14px;
                     color: var(--primary-text-color);
-                    background: var(--input-fill-color, rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06));
+                    background: var(--input-fill-color, color-mix(in srgb, var(--primary-text-color) 6%, transparent));
                     border: 0;
                     border-bottom: 1px solid var(--secondary-text-color);
                     border-radius: 4px 4px 0 0;
@@ -1904,7 +1994,6 @@ export class ListsCard extends LitElement {
                     flex-wrap: wrap;
                     align-items: center;
                     gap: 4px;
-                    margin-right: -5px;
                 }
 
                 .btns .sp {
@@ -1942,25 +2031,6 @@ export class ListsCard extends LitElement {
                     color: var(--error-color, #db4437);
                 }
 
-                .ibtn {
-                    display: grid;
-                    place-items: center;
-                    width: 32px;
-                    height: 32px;
-                    padding: 0;
-                    border: 0;
-                    border-radius: 50%;
-                    background: none;
-                    color: var(--secondary-text-color);
-                    cursor: pointer;
-                    --mdc-icon-size: 20px;
-                }
-
-                .ibtn:disabled {
-                    opacity: 0.35;
-                    cursor: default;
-                }
-
                 /* "Delete done", beside the done group's heading or on a row of its own, and its question. */
                 .clear {
                     flex: none;
@@ -1968,16 +2038,10 @@ export class ListsCard extends LitElement {
                     font: inherit;
                     font-size: 12px;
                     font-weight: 400;
-                    letter-spacing: normal;
-                    text-transform: none;
                     color: var(--primary-color);
                     background: none;
                     border: 0;
                     cursor: pointer;
-                }
-
-                .clear:hover {
-                    text-decoration: underline;
                 }
 
                 .clear.del {
@@ -1991,46 +2055,16 @@ export class ListsCard extends LitElement {
                     gap: 10px;
                     font-size: 12px;
                     font-weight: 400;
-                    letter-spacing: normal;
-                    text-transform: none;
                 }
 
                 .clear-row {
                     display: flex;
                     justify-content: flex-end;
-                    padding: 2px 16px;
-                }
-
-                /* A to-do item's edit button, a rounded square, as wide as a link's button. Last on its row, it ends where the texts do. */
-                .pen {
-                    position: relative;
-                    display: grid;
-                    place-items: center;
-                    box-sizing: border-box;
-                    width: 26px;
-                    height: 26px;
-                    margin: -1px 0 -1px 2px;
-                    padding: 0;
-                    border: 0;
-                    border-radius: 7px;
-                    /* From the text's own colour, as a theme may leave --rgb-primary-text-color at Home Assistant's dark default. */
-                    background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
-                    color: var(--secondary-text-color);
-                    cursor: pointer;
-                    --mdc-icon-size: 16px;
-                }
-
-                .act > .pen:last-child {
-                    left: -5px;
-                }
-
-                .pen:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: 1px;
+                    padding: 2px 0 6px;
                 }
 
                 .sub {
-                    padding: 0 0 0 34px;
+                    padding: 0 0 0 30px;
                 }
 
                 .lb {
@@ -2054,7 +2088,7 @@ export class ListsCard extends LitElement {
                     overflow: hidden;
                 }
 
-                /* The timeline: a date badge, with a line running from each badge to the next. */
+                /* The timeline: a date badge before each item. */
                 .item.timeline {
                     display: flex;
                     align-items: flex-start;
@@ -2064,10 +2098,10 @@ export class ListsCard extends LitElement {
                 }
 
                 /*
-                 * The line beside an item, 12 px from what is on each side of it: the card's padding edge and the item's
-                 * icon or title in rows, the badge and the text in the timeline, where it is as tall as the badge. It is
-                 * placed absolutely, as a line stretched by the item would be measured at the item's height while a
-                 * fold slides.
+                 * The line beside an item, in its list's or calendar's colour. In rows it stands at the item's start,
+                 * with 12 px to the icon or title, and only an item with a colour has one. In the timeline it stands
+                 * 12 px from the badge and from the text, as tall as the badge. It is placed absolutely, as a line
+                 * stretched by the item would be measured at the item's height while a fold slides.
                  */
                 .acc {
                     position: absolute;
@@ -2077,14 +2111,14 @@ export class ListsCard extends LitElement {
                     pointer-events: none;
                 }
 
-                .item.rows {
-                    padding-left: 30px;
+                .item.rows.lined {
+                    padding-left: 14px;
                 }
 
                 .item.rows > .acc {
-                    left: 16px;
-                    top: 6px;
-                    bottom: 6px;
+                    left: 0;
+                    top: 8px;
+                    bottom: 8px;
                 }
 
                 .item.timeline > .body {
@@ -2101,7 +2135,7 @@ export class ListsCard extends LitElement {
                     flex: none;
                     position: relative;
                     width: 52px;
-                    /* Whole pixels, as its lines alone come to 35.75, and the items beside a title alone would end a fraction short. */
+                    /* Whole pixels, as its lines alone come to a fraction less, and the items beside a title alone would end a fraction short. */
                     min-height: 36px;
                     box-sizing: border-box;
                     margin: 7px 0;
@@ -2109,7 +2143,6 @@ export class ListsCard extends LitElement {
                     border-radius: 6px;
                     padding: 4px 0 3px;
                     line-height: 1.15;
-                    background: var(--card-background-color, #fff);
                     box-shadow: inset 0 0 0 1px var(--divider-color, rgba(0, 0, 0, 0.12));
                 }
 
@@ -2122,7 +2155,7 @@ export class ListsCard extends LitElement {
                 }
 
                 .day {
-                    font-size: 15px;
+                    font-size: 14px;
                     font-weight: 500;
                     white-space: nowrap;
                 }
@@ -2136,7 +2169,7 @@ export class ListsCard extends LitElement {
 
                 .month,
                 .year {
-                    font-size: 10px;
+                    font-size: 11px;
                     text-transform: uppercase;
                     letter-spacing: 0.04em;
                     color: var(--secondary-text-color);
@@ -2181,47 +2214,41 @@ export class ListsCard extends LitElement {
                 }
 
                 .timeline .act {
-                    margin-top: 6px;
+                    margin-top: 13px;
                 }
 
                 .timeline .lb .when {
                     line-height: inherit;
                 }
 
-                .more,
                 .empty {
-                    padding: 4px 16px 2px;
-                    font-size: 12px;
+                    font-size: 13px;
                     color: var(--secondary-text-color);
                 }
 
-                .empty {
-                    font-size: 13px;
-                    padding-top: 8px;
-                }
-
-                /* The row of what the limit leaves out is a button that opens it, looking like the row it was. */
+                /* The row of what the limit leaves out is a button that opens it. Under panels it starts where their texts do. */
                 button.more {
                     display: block;
                     width: 100%;
-                    margin: 0;
+                    padding: 2px 0;
                     border: 0;
                     background: none;
                     font: inherit;
                     font-size: 12px;
+                    line-height: 16px;
                     text-align: start;
+                    color: var(--secondary-text-color);
                     cursor: pointer;
                 }
 
-                button.more:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: -2px;
-                    border-radius: 4px;
+                .list-in > button.more.edge {
+                    padding-inline: 10px;
                 }
 
                 .fold {
                     display: grid;
                     grid-template-rows: 0fr;
+                    min-width: 0;
                     transition: grid-template-rows var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
@@ -2229,13 +2256,15 @@ export class ListsCard extends LitElement {
                     grid-template-rows: 1fr;
                 }
 
+                /* It clips what slides, so it reaches as far as a button's ground and a focus ring do. */
                 .fold-in {
                     min-height: 0;
                     overflow: hidden;
+                    margin-inline: -6px;
+                    padding-inline: 6px;
                 }
 
-                /* Held to a height, the header keeps to one line and the lists scroll, measured the same whether they do or not. */
-                .held .hd-title,
+                /* Held to a height, the texts keep to one line and the lists scroll, measured the same whether they do or not. */
                 .held .ti,
                 .held .lb,
                 .held .gh-name {
@@ -2252,36 +2281,15 @@ export class ListsCard extends LitElement {
                     flex-basis: 0;
                 }
 
-                /* The lists' rows are as wide whether they scroll or not. */
-                .held .list {
-                    overflow-y: auto;
-                    scrollbar-width: thin;
-                    scrollbar-gutter: stable;
-                }
-
-                /* A card with no header has as much room above its lists as below them. */
-                .no-header > .list {
-                    padding-top: calc(12px + var(--lc-spare, 0px));
-                }
-
-                .sliding.held .list {
-                    overflow-y: hidden;
-                }
-
-                /* The rows the card fills, and the spare room above the lists, change along with a slide, not on ha-card's own timing. */
-                ha-card.sliding {
+                /* The card slides to its new height with the fold that changes it. */
+                ha-card.look-sliding {
                     transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
-                }
-
-                ha-card.sliding > .list {
-                    transition: padding var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 @media (prefers-reduced-motion: reduce) {
                     .fold,
                     .chev,
-                    ha-card.sliding,
-                    ha-card.sliding > .list {
+                    ha-card.look-sliding {
                         transition: none;
                     }
                 }

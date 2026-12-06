@@ -1,6 +1,5 @@
-import type { ScrollIndicatorConfig } from "./fade";
 import type { LovelaceCardConfig } from "./hass";
-import type { RowStepConfig } from "./rows";
+import type { SizeConfig } from "./list-size";
 
 export type Layout = "rows" | "timeline";
 export const LAYOUTS: Layout[] = ["rows", "timeline"];
@@ -11,6 +10,10 @@ export const TEXT_MODES: TextMode[] = ["full", "clamp", "fold"];
 
 export type Headings = "plain" | "fold";
 export const HEADINGS: Headings[] = ["plain", "fold"];
+
+/** How a named group is set off: as a panel, or by its heading alone. */
+export type GroupLook = "auto" | "panel" | "plain";
+export const GROUP_LOOKS: GroupLook[] = ["auto", "panel", "plain"];
 
 /** What a card may change on its to-do lists. */
 export type Editing = "full" | "tick" | "none";
@@ -88,7 +91,7 @@ export interface ListConfig {
     empty?: string;
 }
 
-export interface ListsCardConfig extends LovelaceCardConfig, RowStepConfig, ScrollIndicatorConfig {
+export interface ListsCardConfig extends LovelaceCardConfig, SizeConfig {
     lists: ListConfig[];
     title?: string;
     /** An icon before the title. */
@@ -96,6 +99,9 @@ export interface ListsCardConfig extends LovelaceCardConfig, RowStepConfig, Scro
     layout?: Layout;
     text?: TextMode;
     headings?: Headings;
+    group_look?: GroupLook;
+    /** No scrollbar on lists that scroll, only their fading edges. */
+    hide_scrollbar?: boolean;
     /** What the card may change on a to-do list: everything, only whether an item is ticked, or nothing. */
     editing?: Editing;
 }

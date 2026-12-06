@@ -225,8 +225,8 @@ describe("configFromForm", () => {
             layout: "rows",
             text: "fold",
             headings: "plain",
-            row_step: "full",
-            scroll_indicator: "fade",
+            group_look: "panel",
+            list_rows: 4,
             lists: [{ entity: "sensor.chores", group: "time", limit: 0, order: ["before", "now", "after", "done"] }, { entity: "" }],
         } as unknown as ListsCardConfig;
         expect(configFromForm(form)).toEqual({
@@ -242,7 +242,8 @@ describe("configFromForm", () => {
             type: TYPE,
             title: "Home",
             layout: "timeline",
-            scroll_indicator: "both",
+            group_look: "plain",
+            list_rows: 6,
             lists: [{ entity: "sensor.chores", attribute: "tasks", fields: { start: "due" }, after: { days: 7 }, order: ["now", "after"] }],
         };
         const form = {

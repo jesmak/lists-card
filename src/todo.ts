@@ -5,7 +5,7 @@
 import type { TodoItem } from "./types";
 
 /** Home Assistant's to-do list features, as `supported_features` holds them. */
-export const TODO_FEATURES = {
+const TODO_FEATURES = {
     create: 1,
     delete: 2,
     update: 4,
