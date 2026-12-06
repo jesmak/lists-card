@@ -1,20 +1,19 @@
 /**
- * The card's visual editor: the title and its icon, the layout, how an item's text is shown, the group headings, what the
- * card may change on its to-do lists, its lists, how the card rounds its height to the rows of a sections view, and how
- * a list that scrolls shows that there is more. Each list is a row that opens a page of its own, with the fields that
- * list's kind can use: a calendar's, a to-do list's or an entity attribute's. Its height mode is set in YAML only.
+ * The card's visual editor, in one column: the title and its icon, the layout, how an item's text is shown, the groups'
+ * headings and look, what the card may change on its to-do lists, its lists, and the lists' greatest height. Each list
+ * is a row that opens a page of its own, with the fields that list's kind can use: a calendar's, a to-do list's or an
+ * entity attribute's. The card's height in rows or pixels, for a view with no layout tab, and hiding the scrollbar are
+ * set in YAML only.
  */
 import { LitElement, css, html, nothing } from "lit";
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { DEFAULT_SCROLL_INDICATOR } from "./const";
-import { scrollIndicatorData, scrollIndicatorSchema, tidyScrollIndicator } from "./fade";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import { DEFAULT_TONES, MAX_DAYS, MAX_ITEMS } from "./lists";
-import { rowStepData, rowStepSchema, tidyRowStep } from "./rows";
-import { BUCKETS, EDITING, FIELDS, GROUPINGS, HEADINGS, LAYOUTS, TEXT_MODES, TONES } from "./types";
+import { DEFAULT_LIST_ROWS } from "./list-size";
+import { BUCKETS, EDITING, FIELDS, GROUPINGS, GROUP_LOOKS, HEADINGS, LAYOUTS, TEXT_MODES, TONES } from "./types";
 import type { BucketConfig, FieldMap, ListConfig, ListsCardConfig } from "./types";
 
 interface SchemaEntry {
@@ -23,7 +22,14 @@ interface SchemaEntry {
 
 type Text = (key: string) => string;
 
-const DEFAULTS: Record<string, unknown> = { layout: "rows", text: "clamp", headings: "plain", editing: "full" };
+const DEFAULTS: Record<string, unknown> = {
+    layout: "rows",
+    text: "clamp",
+    headings: "plain",
+    group_look: "panel",
+    editing: "full",
+    list_rows: DEFAULT_LIST_ROWS,
+};
 const LIST_DEFAULTS: Record<string, unknown> = { group: "time" };
 
 const select = (name: string, values: readonly string[], text: Text) => ({
@@ -32,19 +38,15 @@ const select = (name: string, values: readonly string[], text: Text) => ({
 });
 
 function lookSchema(text: Text) {
+    // A dropdown that can't be empty is required, which takes its clear button off.
     return [
-        {
-            type: "grid",
-            name: "",
-            schema: [
-                { name: "title", selector: { text: {} } },
-                { name: "icon", selector: { icon: {} } },
-            ],
-        },
-        { name: "layout", selector: { select: select("layout", LAYOUTS, text) } },
-        { name: "text", selector: { select: select("text", TEXT_MODES, text) } },
-        { name: "headings", selector: { select: select("headings", HEADINGS, text) } },
-        { name: "editing", selector: { select: select("editing", EDITING, text) } },
+        { name: "title", selector: { text: {} } },
+        { name: "icon", selector: { icon: {} } },
+        { name: "layout", required: true, selector: { select: select("layout", LAYOUTS, text) } },
+        { name: "text", required: true, selector: { select: select("text", TEXT_MODES, text) } },
+        { name: "headings", required: true, selector: { select: select("headings", HEADINGS, text) } },
+        { name: "group_look", required: true, selector: { select: select("group_look", GROUP_LOOKS, text) } },
+        { name: "editing", required: true, selector: { select: select("editing", EDITING, text) } },
     ];
 }
 
@@ -172,23 +174,11 @@ export function listSchema(kind: ListKind, text: Text, hiddenAttributes: string[
                   },
               ]
             : []),
-        { name: "group", selector: { select: select("group", groupings, text) } },
-        {
-            type: "grid",
-            name: "",
-            schema: [
-                { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
-                { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
-            ],
-        },
-        {
-            type: "grid",
-            name: "",
-            schema: [
-                { name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } },
-                { name: "past_limit", selector: { number: { min: 0, max: MAX_ITEMS, step: 1, mode: "box" } } },
-            ],
-        },
+        { name: "group", required: true, selector: { select: select("group", groupings, text) } },
+        { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
+        { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
+        { name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } },
+        { name: "past_limit", selector: { number: { min: 0, max: MAX_ITEMS, step: 1, mode: "box" } } },
         { name: "hide_more", selector: { boolean: {} } },
         {
             name: "order",
@@ -206,8 +196,8 @@ export function listSchema(kind: ListKind, text: Text, hiddenAttributes: string[
 }
 
 /** The days back and ahead a calendar added in the editor starts with. Left empty, a calendar has no limit in days. */
-export const NEW_CALENDAR_DAYS_BACK = 0;
-export const NEW_CALENDAR_DAYS_AHEAD = 30;
+const NEW_CALENDAR_DAYS_BACK = 0;
+const NEW_CALENDAR_DAYS_AHEAD = 30;
 
 /**
  * A list added by picking its entity. A calendar starts with today and a month ahead, written into its config, so they
@@ -318,7 +308,7 @@ export function tidyList(list: ListConfig): ListConfig {
 
 /** The form's values as the card's configuration, with empty values and defaults left out. */
 export function configFromForm(value: ListsCardConfig): ListsCardConfig {
-    const config: ListsCardConfig = tidyScrollIndicator(tidyRowStep(value), DEFAULT_SCROLL_INDICATOR);
+    const config: ListsCardConfig = { ...value };
     config.lists = (config.lists ?? []).filter((list) => list?.entity).map(tidyList);
     for (const key of ["title", "icon"]) {
         if (!config[key]) {
@@ -362,7 +352,7 @@ export class ListsCardEditor extends LitElement {
             return this.listPage(lists[this.open], this.open);
         }
         const text: Text = (key) => this.text(key);
-        const data = formData(scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR));
+        const data = formData(this.config);
         return html`
             ${this.form(data, lookSchema(text), this.valueChanged)}
             <div class="lists">
@@ -371,7 +361,7 @@ export class ListsCardEditor extends LitElement {
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
                 <p class="helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${this.form(data, [...rowStepSchema(this.config, text), ...scrollIndicatorSchema(text)], this.valueChanged)}
+            ${this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)}
         `;
     }
 

@@ -46,21 +46,18 @@ The card shows what its entity holds and remembers nothing itself. The only list
 
 ## Options
 
-| Name               | Type   | Description                                                                                                                                                                                                                                                                                                                               | Default  |
-| ------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `type`             | string | `custom:lists-card`                                                                                                                                                                                                                                                                                                                       | required |
-| `lists`            | list   | The lists, each as described under [A list](#a-list)                                                                                                                                                                                                                                                                                      | required |
-| `title`            | string | Shown at the top of the card, with a count beside it. Without a title and an icon the card has no header                                                                                                                                                                                                                                  |          |
-| `icon`             | string | An icon before the title                                                                                                                                                                                                                                                                                                                  |          |
-| `layout`           | string | `rows`, or `timeline` with each item's date as a badge                                                                                                                                                                                                                                                                                    | `rows`   |
-| `text`             | string | How an item's text is shown. `full` shows it whole, `clamp` cuts it to two lines, `fold` hides it. Cut or hidden, a tap on the text or its chevron opens it                                                                                                                                                                               | `clamp`  |
-| `headings`         | string | The groups' headings. `plain`, or `fold` for headings that fold their group away                                                                                                                                                                                                                                                          | `plain`  |
-| `height_mode`      | string | How tall the card is. `auto` fits its content, `fixed` keeps it at `height`, `max` lets it grow up to `max_height`. In `fixed` and `max` the lists scroll. Left out, it is `fixed` with `height`, `max` with `max_height` and `auto` otherwise. A height in grid rows, set in the layout tab of a sections view, is used instead of these |          |
-| `height`           | number | The card's height in pixels, for `fixed`                                                                                                                                                                                                                                                                                                  |          |
-| `max_height`       | number | The card's greatest height in pixels, for `max`                                                                                                                                                                                                                                                                                           |          |
-| `row_step`         | string | How the card rounds its height on automatic rows in a sections view, with `height_mode` at `auto` or `max`. `full` ends it on whole rows, `half` on half rows, which saves up to half a row but can leave the cards under it half a row off those in other sections                                                                       | `full`   |
-| `scroll_indicator` | string | How the lists show that there are more items when they scroll in a card held to a height. `both` fades the edges where a list runs on and shows a thin scrollbar, `fade` only fades the edges, `scrollbar` only shows the scrollbar                                                                                                       | `fade`   |
-| `editing`          | string | What the card may change on a to-do list. `full` for everything, `tick` for ticking and unticking only, `none` for nothing                                                                                                                                                                                                                | `full`   |
+| Name         | Type   | Description                                                                                                                                                                                    | Default  |
+| ------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `type`       | string | `custom:lists-card`                                                                                                                                                                            | required |
+| `lists`      | list   | The lists, each as described under [A list](#a-list)                                                                                                                                           | required |
+| `title`      | string | Shown at the top of the card, with a count beside it. Without a title and an icon the card has no header, unless its only list is a to-do list that takes new items, which keeps one for its + |          |
+| `icon`       | string | An icon before the title                                                                                                                                                                       |          |
+| `layout`     | string | `rows`, or `timeline` with each item's date as a badge                                                                                                                                         | `rows`   |
+| `text`       | string | How an item's text is shown. `full` shows it whole, `clamp` cuts it to two lines, `fold` hides it. Cut or hidden, a tap on the text or its chevron opens it                                    | `clamp`  |
+| `headings`   | string | The groups' headings. `plain`, or `fold` for headings that fold their group away                                                                                                               | `plain`  |
+| `group_look` | string | How a group with a heading is drawn. `panel` sets each on a panel of its own, `plain` shows only the heading, `auto` uses panels when the card has more than one such group                    | `panel`  |
+| `list_rows`  | number | The lists' greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). Longer lists scroll                                           | `4`      |
+| `editing`    | string | What the card may change on a to-do list. `full` for everything, `tick` for ticking and unticking only, `none` for nothing                                                                     | `full`   |
 
 ### A list
 
@@ -110,9 +107,13 @@ into the item, such as `attributes.title`.
 | `days`           | number  | How many days back or ahead the group reaches. Items further away are left out                                                     |                              |
 | `farthest_first` | boolean | The items furthest from today first. Usually the nearest come first, the latest of what is over and the soonest of what is to come | `false`                      |
 
-Every option is in the visual editor, except `height_mode`, `height` and `max_height`, which are set in YAML. In a
-sections view the layout tab sets the card's height. They are for where there is no layout tab, such as a masonry or
-panel view, or a stack or other card the card is inside, even in a sections view.
+Every option above is in the visual editor. Three more are set in YAML.
+
+| Name             | Type    | Description                                                                                                                                                                                    | Default |
+| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `rows`           | number  | Holds the card to this many rows of a sections view, 3 or more, where there is no layout tab to do it, such as a masonry or panel view or a stack. Rows set in the layout tab are used instead |         |
+| `height`         | number  | Holds the card to this many pixels instead, 184 or more, for a dashboard fitted by the pixel. `rows` is used instead when both are set                                                         |         |
+| `hide_scrollbar` | boolean | Hides the lists' scrollbar. The lists still fade at the edge where they run on                                                                                                                 | `false` |
 
 ## What it shows
 
@@ -205,15 +206,34 @@ on a tap on the text or its chevron.
 
 ### Sizes
 
-In a sections view the card takes 12 columns by default and at least 6, and grows as tall as its lists. On automatic
-rows it ends on whole rows, and any room left over goes under the title. With `row_step: half` it ends on half rows
-instead. On a narrow card, an item's date and buttons go under its title when the title has too little room beside
-them.
+In a sections view the card takes 12 columns by default and at least 6. On a narrow card, an item's date and buttons
+go under its title when the title has too little room beside them.
 
-Held to a height, by rows set in the layout tab or by `height` or `max_height`, the header stays where it is and the
-lists scroll under it. Titles, labels and headings then keep to one line each, cut short with their whole text as a
-tooltip. The card never gets lower than its header, one heading and one item with two lines of text need, which is 174
-pixels with a header and 130 without.
+The card's height follows its content, as long as nothing holds it. The lists grow to `list_rows` rows of a sections
+view, four by default, and scroll from there on, under a header that stays where it is. In a sections view the card
+always ends on a whole row. The room that leaves over goes to lists that scroll, and otherwise under the lists, or
+around them on a card with no header.
+
+The card is held to a height by rows set in the layout tab of a sections view, three at least, or by `rows` or
+`height` where there is no layout tab. Then it is that tall whatever it shows, and the lists have the room the header
+leaves. Outside a sections view a row is 56 pixels with 8 pixels between two, so three rows are 184 pixels. Titles,
+labels and headings then keep to one line each, cut short with their whole text as a tooltip.
+
+## Upgrading from 1.x
+
+A card with `height_mode`, `max_height`, `row_step` or `scroll_indicator` shows an error that names them until they are
+removed.
+
+- **`height_mode: max` with `max_height`** becomes `list_rows`, the lists' greatest height in rows of 64 pixels. The
+  card still follows its content.
+- **`height_mode: fixed` with `height`** keeps its `height`, from 184 pixels up, once `height_mode` is removed. Rows in
+  the layout tab of a sections view, or `rows` elsewhere, do the same in whole rows.
+- **`height_mode: auto`** is simply removed. The card follows its content, now up to `list_rows` rows of lists.
+- **`row_step`** has nothing in its place. The card ends on whole rows.
+- **`scroll_indicator: fade`** becomes `hide_scrollbar: true`. The other two values have nothing in their place, as the
+  lists now always fade their edge and show their scrollbar.
+
+A group with a heading is now drawn on a panel. `group_look: plain` brings back the bare headings.
 
 ## Examples
 
@@ -262,6 +282,7 @@ The card:
 type: custom:lists-card
 title: Home
 icon: mdi:checkbox-marked-circle-outline
+list_rows: 7
 lists:
   - entity: sensor.chores
     attribute: tasks
@@ -316,6 +337,7 @@ type: custom:lists-card
 title: Riverside
 icon: mdi:bullhorn-outline
 layout: timeline
+list_rows: 8
 lists:
   - entity: sensor.town_notices
     attribute: notices
@@ -375,6 +397,7 @@ The card:
 type: custom:lists-card
 title: Upkeep
 icon: mdi:wrench-clock
+list_rows: 7
 lists:
   - entity: todo.upkeep
     before:
@@ -437,6 +460,7 @@ type: custom:lists-card
 title: Calendar
 icon: mdi:calendar
 layout: timeline
+list_rows: 6
 lists:
   - entity: calendar.family
     entities:
@@ -490,6 +514,7 @@ The card:
 ```yaml
 type: custom:lists-card
 title: Road works
+list_rows: 5
 lists:
   - entity: sensor.road_works
     attribute: answer
@@ -533,6 +558,7 @@ The card:
 type: custom:lists-card
 title: Shopping
 text: full
+list_rows: 5
 lists:
   - entity: sensor.shopping_list
     attribute: items
@@ -596,22 +622,22 @@ npm run check
 `npm run check` typechecks, lints, checks formatting, runs the tests and builds `dist/lists-card.js`, which is the file
 the Marketplace installs and is committed to the repository.
 
-| Path                       | What it contains                                                              |
-| -------------------------- | ----------------------------------------------------------------------------- |
-| `src/lists-card.ts`        | The card itself                                                               |
-| `src/editor.ts`            | The visual editor                                                             |
-| `src/lists.ts`             | Reading a list's items from an entity, and arranging them into groups         |
-| `src/types.ts`             | The card's options and the shapes of what it shows                            |
-| `src/const.ts`             | The card's version                                                            |
-| `src/hass.ts`              | The few Home Assistant types the card needs                                   |
-| `src/height.ts`            | The height mode, shared with the author's other cards                         |
-| `src/rows.ts`              | Rounding to the rows of a sections view, shared with the author's other cards |
-| `src/fade.ts`              | The fading edges of what scrolls, shared with the author's other cards        |
-| `src/localize/localize.ts` | Finding the viewer's language and its texts                                   |
-| `scripts/build.mjs`        | The esbuild build                                                             |
-| `src/localize/languages/`  | The card's texts, one JSON file per language                                  |
-| `docs/screenshots.json`    | The made-up data the README's screenshots are taken from                      |
-| `tests/`                   | Tests, run with vitest                                                        |
+| Path                       | What it contains                                                       |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `src/lists-card.ts`        | The card itself                                                        |
+| `src/editor.ts`            | The visual editor                                                      |
+| `src/lists.ts`             | Reading a list's items from an entity, and arranging them into groups  |
+| `src/types.ts`             | The card's options and the shapes of what it shows                     |
+| `src/const.ts`             | The card's version                                                     |
+| `src/hass.ts`              | The few Home Assistant types the card needs                            |
+| `src/list-size.ts`         | The card's height in rows, shared with the author's other cards        |
+| `src/look.ts`              | The header, pills and scrollbar, shared with the author's other cards  |
+| `src/fade.ts`              | The fading edges of what scrolls, shared with the author's other cards |
+| `src/localize/localize.ts` | Finding the viewer's language and its texts                            |
+| `scripts/build.mjs`        | The esbuild build                                                      |
+| `src/localize/languages/`  | The card's texts, one JSON file per language                           |
+| `docs/screenshots.json`    | The made-up data the README's screenshots are taken from               |
+| `tests/`                   | Tests, run with vitest                                                 |
 
 ## Contributing
 

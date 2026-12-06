@@ -242,8 +242,8 @@ export function cssColor(color: string | undefined): string | undefined {
  * The days a calendar list asks for when none are set: no limit either way, which a calendar, always asked for a time,
  * takes as a year back and a year ahead. The days and the list's limit are limits of their own, neither setting the other.
  */
-export const CALENDAR_BACK_DAYS = 365;
-export const CALENDAR_AHEAD_DAYS = 365;
+const CALENDAR_BACK_DAYS = 365;
+const CALENDAR_AHEAD_DAYS = 365;
 
 /**
  * The time a calendar list's events are asked for: back as far as its `before` group reaches, and ahead as far as its

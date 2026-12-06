@@ -80,29 +80,66 @@ describe("one list", () => {
         expect(texts(element, ".ic .emoji")).toEqual(["🌿"]);
     });
 
+    it("draws its named groups as panels, as headings only, or as panels when there are several", async () => {
+        const panels = async (look: string | undefined, list: Record<string, unknown> = {}) => {
+            const element = await card(hassWith(chores), { group_look: look, lists: [{ ...CHORES, ...list }] } as never);
+            return element.shadowRoot!.querySelectorAll(".grp.panel").length;
+        };
+        const one = { limit: 1, hide_more: true };
+        expect(await panels(undefined)).toBe(3);
+        expect(await panels("plain")).toBe(0);
+        expect(await panels("auto")).toBe(3);
+        expect(await panels("panel", one)).toBe(1);
+        expect(await panels("auto", one)).toBe(0);
+    });
+
     it("has no headings when not grouped, and counts its items beside the title", async () => {
         const element = await card(hassWith(chores), { title: "Home", lists: [{ ...CHORES, group: "none" }] });
         expect(texts(element, ".gh")).toEqual([]);
         expect(texts(element, ".pill")).toEqual(["3"]);
     });
 
-    it("says how many items its limit left out, opens them on a tap and shuts them on another", async () => {
+    it("says how many items its limit left out, slides them open on a tap and shut on another", async () => {
         const element = await card(hassWith(chores), { lists: [{ ...CHORES, limit: 1 }] });
-        expect(texts(element, ".ti")).toEqual(["Water the plants"]);
+        // What the limit leaves out is drawn folded away, so it can slide open.
+        const inSight = () => texts(element, ".fold:not(.open) .ti");
+        expect(texts(element, ".ti")).toEqual(["Water the plants", "Dishes", "Laundry"]);
+        expect(inSight()).toEqual(["Dishes", "Laundry"]);
+        expect(element.shadowRoot!.querySelectorAll(".fold.extra[inert]")).toHaveLength(2);
         expect(texts(element, ".more")).toEqual(["+ 2 more"]);
         element.shadowRoot!.querySelector<HTMLButtonElement>("button.more")!.click();
         await element.updateComplete;
-        expect(texts(element, ".ti")).toEqual(["Water the plants", "Dishes", "Laundry"]);
+        expect(inSight()).toEqual([]);
         expect(texts(element, ".more")).toEqual(["Show less"]);
         element.shadowRoot!.querySelector<HTMLButtonElement>("button.more")!.click();
         await element.updateComplete;
-        expect(texts(element, ".ti")).toEqual(["Water the plants"]);
+        expect(inSight()).toEqual(["Dishes", "Laundry"]);
     });
 
     it("says nothing of what its limit left out when told to hide it", async () => {
         const element = await card(hassWith(chores), { lists: [{ ...CHORES, limit: 1, hide_more: true }] });
         expect(texts(element, ".ti")).toEqual(["Water the plants"]);
         expect(element.shadowRoot!.querySelector(".more")).toBeNull();
+    });
+
+    it("counts beside the title what its limit leaves out too, shown folded or not at all", async () => {
+        const list = { ...CHORES, group: "none" as const, limit: 1 };
+        expect(texts(await card(hassWith(chores), { title: "Home", lists: [list] }), ".pill")).toEqual(["3"]);
+        expect(texts(await card(hassWith(chores), { title: "Home", lists: [{ ...list, hide_more: true }] }), ".pill")).toEqual(["3"]);
+    });
+
+    it("folds each item its limit leaves out of a group that is partly in sight, and rules off every item but the first", async () => {
+        const element = await card(hassWith(chores), { lists: [{ ...CHORES, group: "none", limit: 1 }] });
+        const items = [...element.shadowRoot!.querySelectorAll(".item")];
+        expect(items.map((item) => item.closest(".fold.extra") !== null)).toEqual([false, true, true]);
+        expect(items.map((item) => item.classList.contains("ruled"))).toEqual([false, true, true]);
+    });
+
+    it("has a line beside its rows only when the list has a colour", async () => {
+        const lined = async (color?: string) =>
+            (await card(hassWith(chores), { lists: [{ ...CHORES, color }] })).shadowRoot!.querySelectorAll(".item.lined").length;
+        expect(await lined()).toBe(0);
+        expect(await lined("red")).toBe(3);
     });
 
     it("says so when the list is empty, in the list's own words when it has them", async () => {
@@ -198,14 +235,14 @@ describe("the rows' right edge", () => {
         expect(titleRow(element, "With a text").querySelector(".chev")).toBeNull();
         expect(element.shadowRoot!.querySelector(".tx-row > .chev")).not.toBeNull();
         // Every title row makes the same room at its end as the one with a link's button.
-        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toContain("--lc-title-buttons: 28px");
+        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toContain("--lc-title-buttons: 32px");
         expect(titleRow(element, "Plain").querySelector(".act")).not.toBeNull();
     });
 
     it("keeps a folded text's chevron on the title's row, where it can be seen, and makes room for it on every row", async () => {
         const element = await rows("fold");
         expect(titleRow(element, "With a text").querySelector(".act .chev")).not.toBeNull();
-        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toContain("--lc-title-buttons: 28px");
+        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toContain("--lc-title-buttons: 32px");
     });
 });
 
@@ -737,36 +774,21 @@ describe("a calendar", () => {
     });
 });
 
-describe("the spare room of a filled row", () => {
-    // What filling the rows left over, as the card would measure it in a sections view.
-    async function filled(config: Partial<ListsCardConfig>) {
-        const element = await card(hassWith(chores), { lists: [CHORES], ...config });
-        Object.assign(element as unknown as { filled: number; spare: number }, { filled: 312, spare: 24 });
-        await element.updateComplete;
-        return element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")!;
-    }
+describe("the card's height", () => {
+    const style = async (config: Partial<ListsCardConfig>) =>
+        (await card(hassWith(chores), { lists: [CHORES], ...config })).shadowRoot!.querySelector("ha-card")!;
 
-    it("goes under the header on a card with one", async () => {
-        const style = await filled({ title: "Home" });
-        expect(style).toContain("--lc-spare: 24px");
-        expect(style).toContain("--lc-spare-bottom: 0px");
+    it("follows its content, its lists as tall as list_rows at most", async () => {
+        const element = await style({ list_rows: 3 });
+        expect(element.getAttribute("style")).toContain("--lc-list: 192px");
+        expect(element.classList.contains("follows")).toBe(true);
     });
 
-    it("is split on a card with no header, so the lists stand as far from its top as from its bottom", async () => {
-        const style = await filled({});
-        // 12 px above the lists and 12 below, so the room is split in half.
-        expect(style).toContain("--lc-spare: 12px");
-        expect(style).toContain("--lc-spare-bottom: 12px");
-    });
-
-    it("is given the same way on a card held to a height, when it has less than a row to spare", async () => {
-        const element = await card(hassWith(chores), { lists: [CHORES], height: 300 });
-        Object.assign(element as unknown as { spare: number }, { spare: 24 });
-        await element.updateComplete;
-        const style = element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")!;
-        expect(style).toContain("height: 300px");
-        expect(style).toContain("--lc-spare: 12px");
-        expect(style).toContain("--lc-spare-bottom: 12px");
+    it("is held by its own rows or by a height in pixels", async () => {
+        expect((await style({ rows: 5 })).getAttribute("style")).toContain("height: 312px");
+        const held = await style({ height: 296 });
+        expect(held.getAttribute("style")).toContain("height: 296px");
+        expect(held.classList.contains("held")).toBe(true);
     });
 });
 
@@ -785,6 +807,28 @@ describe("the configuration", () => {
         expect(set({ text: "short" })).toThrow(/Invalid text mode/);
         expect(set({ headings: "none" })).toThrow(/Invalid headings/);
         expect(set({ editing: true })).toThrow(/Invalid editing/);
+        expect(set({ group_look: "boxes" })).toThrow(/Invalid group_look/);
+    });
+
+    it("is refused for the height options it had before rows, by name, and for rows, a height or list rows too small", () => {
+        expect(set({ height_mode: "max", max_height: 300 })).toThrow(/no longer in use, height_mode, max_height\./);
+        expect(set({ row_step: "half", scroll_indicator: "fade" })).toThrow(/no longer in use, row_step, scroll_indicator\./);
+        expect(set({ rows: 2 })).toThrow(/Invalid rows.*at least 3\./);
+        expect(set({ rows: 3.5 })).toThrow(/Invalid rows/);
+        expect(set({ height: 183 })).toThrow(/Invalid height.*at least 184\./);
+        expect(set({ list_rows: 0 })).toThrow(/Invalid list_rows/);
+        expect(set({ rows: 3, height: 184, list_rows: 1 })).not.toThrow();
+    });
+
+    it("tells the layout its least rows, and its rows only when its own options hold it", () => {
+        const options = (config: Record<string, unknown>) => {
+            const element = document.createElement("lists-card") as ListsCard;
+            element.setConfig({ type: "custom:lists-card", lists: [], ...config } as ListsCardConfig);
+            return element.getGridOptions();
+        };
+        expect(options({})).toEqual({ columns: 12, min_columns: 6, min_rows: 3 });
+        expect(options({ rows: 5 })).toEqual({ columns: 12, min_columns: 6, min_rows: 3, rows: 5 });
+        expect(options({ height: 296 })).toEqual({ columns: 12, min_columns: 6, min_rows: 3, rows: 5 });
     });
 
     it("may have no lists yet, and then says where to add one", async () => {

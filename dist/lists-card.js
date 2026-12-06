@@ -1,4 +1,4 @@
-/*! lists-card 1.2.1 | MIT License */
+/*! lists-card 2.0.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -711,148 +711,7 @@ var c4 = e5(class extends i5 {
 });
 
 // src/const.ts
-var CARD_VERSION = "1.2.1";
-var DEFAULT_SCROLL_INDICATOR = "fade";
-
-// src/fade.ts
-var SCROLL_INDICATORS = ["both", "fade", "scrollbar"];
-function validScrollIndicator(config) {
-  return config.scroll_indicator === void 0 || config.scroll_indicator === null || SCROLL_INDICATORS.includes(config.scroll_indicator);
-}
-function scrollIndicator(config, fallback) {
-  return config.scroll_indicator ?? fallback;
-}
-function scrollIndicatorSchema(text2) {
-  return [
-    {
-      name: "scroll_indicator",
-      selector: {
-        select: {
-          mode: "dropdown",
-          options: SCROLL_INDICATORS.map((value) => ({ value, label: text2(`editor.scroll_indicator_${value}`) }))
-        }
-      }
-    }
-  ];
-}
-function scrollIndicatorData(config, fallback) {
-  return { ...config, scroll_indicator: scrollIndicator(config, fallback) };
-}
-function tidyScrollIndicator(config, fallback) {
-  const tidied = { ...config };
-  if (scrollIndicator(tidied, fallback) === fallback) {
-    delete tidied.scroll_indicator;
-  }
-  return tidied;
-}
-var fadeStyles = i`
-    .fades {
-        --fade-length: min(24px, 25%);
-        scroll-padding-block: calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)) var(--fade-length, 24px);
-    }
-
-    .fade-top {
-        mask-image: linear-gradient(
-            to bottom,
-            #000 var(--fade-top-offset, 0px),
-            transparent var(--fade-top-offset, 0px),
-            #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px))
-        );
-    }
-
-    .fade-bottom {
-        mask-image: linear-gradient(to top, transparent, #000 var(--fade-length, 24px));
-    }
-
-    .fade-top.fade-bottom {
-        mask-image: linear-gradient(
-            to bottom,
-            #000 var(--fade-top-offset, 0px),
-            transparent var(--fade-top-offset, 0px),
-            #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)),
-            #000 calc(100% - var(--fade-length, 24px)),
-            transparent
-        );
-    }
-
-    /* Over the card's own scrollbar style, whatever its selector. */
-    .scroll-hidden {
-        scrollbar-width: none !important;
-    }
-
-    .scroll-hidden::-webkit-scrollbar {
-        display: none;
-    }
-`;
-function markFade(part) {
-  const hidden = part.scrollHeight - part.clientHeight;
-  part.classList.toggle("fade-top", hidden > 1 && part.scrollTop > 1);
-  part.classList.toggle("fade-bottom", hidden > 1 && hidden - part.scrollTop > 1);
-}
-var onScroll = (event) => markFade(event.currentTarget);
-var ScrollFade = class {
-  constructor(host, parts, indicator) {
-    this.host = host;
-    this.parts = parts;
-    this.indicator = indicator;
-    /** Each followed part with the children whose size it watches. */
-    this.followed = /* @__PURE__ */ new Map();
-    this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        const part = this.followed.has(target) ? target : target.parentElement;
-        if (part && this.followed.has(part)) {
-          markFade(part);
-        }
-      }
-    });
-    host.addController(this);
-  }
-  hostConnected() {
-    if (this.host.hasUpdated) {
-      this.follow();
-    }
-  }
-  hostUpdated() {
-    if (this.host.isConnected) {
-      this.follow();
-    }
-  }
-  hostDisconnected() {
-    for (const part of [...this.followed.keys()]) {
-      this.forget(part);
-    }
-  }
-  follow() {
-    const indicator = this.indicator();
-    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
-    for (const part of [...this.followed.keys()]) {
-      if (!now.has(part)) {
-        this.forget(part);
-      }
-    }
-    for (const part of now) {
-      if (!this.followed.has(part)) {
-        part.addEventListener("scroll", onScroll, { passive: true });
-        this.resized?.observe(part);
-      }
-      part.classList.add("fades");
-      part.classList.toggle("scroll-hidden", indicator === "fade");
-      const before = this.followed.get(part) ?? [];
-      const children = [...part.children];
-      before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
-      children.filter((child) => !before.includes(child)).forEach((child) => this.resized?.observe(child));
-      this.followed.set(part, children);
-      markFade(part);
-    }
-  }
-  forget(part) {
-    this.followed.get(part)?.forEach((child) => this.resized?.unobserve(child));
-    this.followed.delete(part);
-    part.removeEventListener("scroll", onScroll);
-    this.resized?.unobserve(part);
-    part.classList.remove("fades", "fade-top", "fade-bottom", "scroll-hidden");
-  }
-};
+var CARD_VERSION = "2.0.0";
 
 // src/localize/languages/en.json
 var en_default = {
@@ -863,9 +722,11 @@ var en_default = {
     invalid_layout: "Invalid layout. Layout must be rows or timeline.",
     invalid_text: "Invalid text mode. Text must be full, clamp or fold.",
     invalid_headings: "Invalid headings. Headings must be plain or fold.",
-    invalid_height: "Invalid height. The heights (height and max_height) must be positive numbers in pixels, and the height mode (height_mode) auto, fixed or max.",
-    invalid_row_step: "Invalid rounding. The rounding (row_step) must be full or half.",
-    invalid_scroll_indicator: "Invalid scroll_indicator. It must be both, fade or scrollbar.",
+    invalid_group_look: "Invalid group_look. It must be auto, panel or plain.",
+    removed_options: "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
+    invalid_rows: "Invalid rows. It must be a whole number of at least {min}.",
+    invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
+    invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
     invalid_editing: "Invalid editing. Editing (editing) must be full, tick or none.",
     no_lists: "No lists yet. Add one in the card's settings.",
     unreadable: "No list found in {entity}.",
@@ -911,6 +772,10 @@ var en_default = {
     headings: "Group headings",
     headings_plain: "Plain",
     headings_fold: "Foldable",
+    group_look: "Look of the groups",
+    group_look_auto: "Panels when there are several groups",
+    group_look_panel: "Panels",
+    group_look_plain: "Headings only",
     editing: "Changing a to-do list on the card",
     editing_full: "Everything",
     editing_tick: "Ticks only",
@@ -983,15 +848,8 @@ var en_default = {
     tone_highlight: "Highlight",
     tone_dimmed: "Dimmed",
     empty: "Text of an empty list",
-    row_step: "Rounding in a sections view",
-    row_step_helper: "On automatic rows the card's height is rounded up to whole rows, or to half rows to save room.",
-    row_step_full: "To whole rows",
-    row_step_half: "To half rows",
-    scroll_indicator: "Scrolling",
-    scroll_indicator_helper: "Shown when the card's height is limited and its content doesn't all fit",
-    scroll_indicator_both: "Faded edge and scrollbar",
-    scroll_indicator_fade: "Faded edge",
-    scroll_indicator_scrollbar: "Scrollbar"
+    list_rows: "Greatest height of the lists, in rows",
+    list_rows_helper: "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets."
   }
 };
 
@@ -999,14 +857,16 @@ var en_default = {
 var fi_default = {
   common: {
     name: "Listakortti",
-    description: "Mik\xE4 tahansa entiteetin lista, kuten teht\xE4v\xE4t, tapahtumat tai tiedotteet, ryhmiteltyn\xE4 ajan tai avaimen mukaan",
+    description: "Mik\xE4 tahansa listaentiteetti, kuten teht\xE4v\xE4t, tapahtumat tai tiedotteet, ryhmiteltyn\xE4 ajan tai avaimen mukaan",
     invalid_configuration: "Virheelliset asetukset. Jokainen lista kohdassa lists tarvitsee entiteetin (entity), ja muita entiteettej\xE4 (entities) voi olla vain kalenterilistassa. Ryhmittelyn (group) on oltava time, key, month tai none, rajan (limit) kokonaisluku, j\xE4rjestyksen (order) lista arvoista before, now, after ja done, ja s\xE4vyn (tone) plain, warning, highlight tai dimmed.",
     invalid_layout: "Virheellinen asettelu. Asettelun (layout) on oltava rows tai timeline.",
     invalid_text: "Virheellinen tekstin tapa. Tekstin (text) on oltava full, clamp tai fold.",
     invalid_headings: "Virheelliset otsikot. Otsikoiden (headings) on oltava plain tai fold.",
-    invalid_height: "Virheellinen korkeus. Korkeuksien (height ja max_height) on oltava positiivisia lukuja pikselein\xE4, ja korkeustilan (height_mode) auto, fixed tai max.",
-    invalid_row_step: "Virheellinen py\xF6ristys. Py\xF6ristyksen (row_step) on oltava full tai half.",
-    invalid_scroll_indicator: "Virheellinen scroll_indicator. Sen on oltava both, fade tai scrollbar.",
+    invalid_group_look: "Virheellinen group_look. Sen on oltava auto, panel tai plain.",
+    removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne. Lis\xE4tietoja README:n p\xE4ivitysosiosta.",
+    invalid_rows: "Virheellinen rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n {min}.",
+    invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
+    invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
     invalid_editing: "Virheellinen muokkaus. Muokkauksen (editing) on oltava full, tick tai none.",
     no_lists: "Ei viel\xE4 listoja. Lis\xE4\xE4 lista kortin asetuksista.",
     unreadable: "Entiteetist\xE4 {entity} ei l\xF6ytynyt listaa.",
@@ -1052,11 +912,15 @@ var fi_default = {
     headings: "Ryhmien otsikot",
     headings_plain: "V\xE4liotsikko",
     headings_fold: "Taittuva",
+    group_look: "Ryhmien ulkoasu",
+    group_look_auto: "Paneelit, kun ryhmi\xE4 on useita",
+    group_look_panel: "Paneelit",
+    group_look_plain: "Vain otsikot",
     editing: "Teht\xE4v\xE4listan muokkaus kortilta",
     editing_full: "Kaikki",
     editing_tick: "Vain rastit",
     editing_none: "Ei mit\xE4\xE4n",
-    editing_helper: "Vain rasteilla rivej\xE4 voi merkit\xE4 ja poistaa merkinn\xE4n, mutta ei lis\xE4t\xE4, muokata eik\xE4 poistaa.",
+    editing_helper: "Vain rasteilla rivej\xE4 voi merkit\xE4 ja niilt\xE4 voi poistaa merkint\xF6j\xE4, mutta rivej\xE4 ei voi lis\xE4t\xE4, muokata eik\xE4 poistaa.",
     lists: "Listat",
     lists_helper: "Yhden listan kortti n\xE4ytt\xE4\xE4 listan omat ryhm\xE4t. Kun listoja on useita, jokainen lista n\xE4kyy oman nimens\xE4 alla, eik\xE4 sen sis\xE4ll\xE4 ole ryhmi\xE4.",
     add_list: "Lis\xE4\xE4 lista",
@@ -1124,15 +988,8 @@ var fi_default = {
     tone_highlight: "Korostus",
     tone_dimmed: "Himme\xE4",
     empty: "Tyhj\xE4n listan teksti",
-    row_step: "Py\xF6ristys osioihin jaetussa n\xE4kym\xE4ss\xE4",
-    row_step_helper: "Automaattisella rivikorkeudella kortin korkeus py\xF6ristet\xE4\xE4n yl\xF6sp\xE4in kokonaisiin riveihin, tai tilan s\xE4\xE4st\xE4miseksi puolikkaisiin riveihin.",
-    row_step_full: "Kokonaisiin riveihin",
-    row_step_half: "Puolikkaisiin riveihin",
-    scroll_indicator: "Vieritys",
-    scroll_indicator_helper: "N\xE4kyy, kun kortin korkeus on rajattu eik\xE4 koko sis\xE4lt\xF6 mahdu siihen",
-    scroll_indicator_both: "H\xE4ivytetty reuna ja vierityspalkki",
-    scroll_indicator_fade: "H\xE4ivytetty reuna",
-    scroll_indicator_scrollbar: "Vierityspalkki"
+    list_rows: "Listojen suurin korkeus rivein\xE4",
+    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivik\xE4sitett\xE4. Tarkoitettu k\xE4ytett\xE4v\xE4ksi, kun kortin korkeus s\xE4\xE4tyy automaattisesti. T\xE4ll\xE4 asetuksella voit rajoittaa kortin enimm\xE4iskorkeutta."
   }
 };
 
@@ -1174,6 +1031,7 @@ function browserLanguage() {
 var LAYOUTS = ["rows", "timeline"];
 var TEXT_MODES = ["full", "clamp", "fold"];
 var HEADINGS = ["plain", "fold"];
+var GROUP_LOOKS = ["auto", "panel", "plain"];
 var EDITING = ["full", "tick", "none"];
 var GROUPINGS = ["time", "key", "month", "none"];
 var BUCKETS = ["before", "now", "after", "done"];
@@ -1472,111 +1330,78 @@ function arrange(items, list, now, names, {
   return { groups: groups.filter((group) => group.items.length > 0), hidden: placed.length - shown.length };
 }
 
-// src/height.ts
-var HEIGHT_MODES = ["auto", "fixed", "max"];
-var pixels = (value) => value == null || typeof value === "number" && Number.isFinite(value) && value > 0;
-function validHeight(config) {
-  return (config.height_mode == null || HEIGHT_MODES.includes(config.height_mode)) && pixels(config.height) && pixels(config.max_height);
+// src/list-size.ts
+var ROW_PX = 56;
+var ROW_GAP_PX = 8;
+var DEFAULT_LIST_ROWS = 4;
+var REMOVED_OPTIONS = ["height_mode", "max_height", "row_step", "scroll_indicator"];
+function removedOptions(config) {
+  return REMOVED_OPTIONS.filter((name) => name in config);
 }
-function heightMode(config) {
-  return config.height_mode ?? (config.height ? "fixed" : config.max_height ? "max" : "auto");
+function rowsHeight(rows) {
+  return rows * (ROW_PX + ROW_GAP_PX) - ROW_GAP_PX;
 }
-var ROW_HEIGHT = 56;
-var ROW_GAP = 8;
-function heightStyle(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout === "grid" && typeof rows === "number") {
+function rowsOf(height) {
+  return Math.max(1, Math.ceil((height + ROW_GAP_PX) / (ROW_PX + ROW_GAP_PX)));
+}
+function validRows(config, minRows) {
+  const rows = config.rows;
+  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= minRows;
+}
+function validHeight(config, minRows) {
+  const height = config.height;
+  return height === void 0 || height === null || typeof height === "number" && height >= rowsHeight(minRows);
+}
+function validListRows(config) {
+  const rows = config.list_rows;
+  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= 1;
+}
+function layoutRows(config) {
+  return config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
+}
+function wholeRows(height) {
+  return rowsHeight(rowsOf(height));
+}
+function listHeight(config) {
+  return (config.list_rows ?? DEFAULT_LIST_ROWS) * (ROW_PX + ROW_GAP_PX);
+}
+function ownHeight(config) {
+  if (typeof config.rows === "number") {
+    return rowsHeight(config.rows);
+  }
+  return typeof config.height === "number" ? config.height : void 0;
+}
+function gridRows(config) {
+  const height = ownHeight(config);
+  return height === void 0 ? void 0 : rowsOf(height);
+}
+function heightStyle(config, layout) {
+  if (layout === "grid" && typeof layoutRows(config) === "number") {
     return "height: 100%";
   }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return `height: ${Math.max(config.height, minimum)}px`;
-  }
-  return mode === "max" && config.max_height ? `max-height: ${Math.max(config.max_height, minimum)}px` : "";
+  const height = ownHeight(config);
+  return height === void 0 ? "" : `height: ${height}px`;
 }
-function gridMinRows(minimum) {
-  return Math.max(1, Math.ceil((minimum + ROW_GAP) / (ROW_HEIGHT + ROW_GAP)));
+function cardSize(config, rest = 2) {
+  const set = layoutRows(config);
+  const held = typeof set === "number" ? rowsHeight(set) : ownHeight(config);
+  return Math.ceil((held ?? wholeRows(listHeight(config) + rest * (ROW_PX + ROW_GAP_PX))) / 50);
 }
-function heightCardSize(config, content, minimum = 0) {
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return Math.max(1, Math.round(Math.max(config.height, minimum) / 50));
-  }
-  return mode === "max" && config.max_height ? Math.max(1, Math.min(content, Math.round(Math.max(config.max_height, minimum) / 50))) : content;
-}
-
-// src/rows.ts
-var ROW_STEPS = ["full", "half"];
-var ROW_PX = 64;
-var ROW_GAP_PX = 8;
-function validRowStep(config) {
-  return config.row_step === void 0 || config.row_step === null || ROW_STEPS.includes(config.row_step);
-}
-var step = (config) => config.row_step === "half" ? ROW_PX / 2 : ROW_PX;
-var SLACK_PX = 0.01;
-function drawnScale(card) {
-  const layout = Number.parseFloat(getComputedStyle(card).width) || 0;
-  const drawn = card.getBoundingClientRect().width;
-  return layout > 0 && drawn > 0 ? drawn / layout : 1;
-}
-function filledHeight(content, config, limit = Infinity) {
-  return Math.min(Math.max(1, Math.ceil((content - SLACK_PX + ROW_GAP_PX) / step(config))) * step(config) - ROW_GAP_PX, limit);
-}
-function spareRoom(filled, content) {
-  return Math.max(0, Math.floor(filled - content + SLACK_PX));
-}
-function heldSpare(held, content) {
-  const spare = spareRoom(held, content);
-  return spare < ROW_PX ? spare : 0;
-}
-function fillLimit(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout !== "grid" || typeof rows === "number") {
-    return 0;
-  }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return 0;
-  }
-  if (mode !== "max" || !config.max_height) {
-    return Infinity;
-  }
-  const down = Math.floor((config.max_height + ROW_GAP_PX) / step(config)) * step(config) - ROW_GAP_PX;
-  return Math.max(down, filledHeight(minimum, config));
-}
-function filledStyle(config, layout, minimum, filled) {
-  const limit = fillLimit(config, layout, minimum);
-  if (!limit) {
-    return heightStyle(config, layout, minimum);
-  }
-  return [limit < Infinity && `max-height: ${limit}px`, filled && `min-height: ${filled}px`].filter(Boolean).join("; ");
-}
-function rowStepSchema(config, text2) {
-  if (heightMode(config) === "fixed" && config.height) {
-    return [];
-  }
-  return [
-    {
-      name: "row_step",
-      selector: {
-        select: { mode: "dropdown", options: ROW_STEPS.map((value) => ({ value, label: text2(`editor.row_step_${value}`) })) }
-      }
-    }
-  ];
-}
-function rowStepData(config) {
-  return { ...config, row_step: config.row_step ?? "full" };
-}
-function tidyRowStep(config) {
-  const tidied = { ...config };
-  if (tidied.row_step !== "half" || heightMode(tidied) === "fixed" && tidied.height) {
-    delete tidied.row_step;
-  }
-  return tidied;
+function filledHeights(rest, list, most) {
+  const content = rest + Math.min(list, most);
+  const card = wholeRows(content - 0.01);
+  return list > most ? { card, list: most + card - content } : { card };
 }
 
 // src/editor.ts
-var DEFAULTS = { layout: "rows", text: "clamp", headings: "plain", editing: "full" };
+var DEFAULTS = {
+  layout: "rows",
+  text: "clamp",
+  headings: "plain",
+  group_look: "panel",
+  editing: "full",
+  list_rows: DEFAULT_LIST_ROWS
+};
 var LIST_DEFAULTS = { group: "time" };
 var select = (name, values, text2) => ({
   mode: "dropdown",
@@ -1584,18 +1409,13 @@ var select = (name, values, text2) => ({
 });
 function lookSchema(text2) {
   return [
-    {
-      type: "grid",
-      name: "",
-      schema: [
-        { name: "title", selector: { text: {} } },
-        { name: "icon", selector: { icon: {} } }
-      ]
-    },
-    { name: "layout", selector: { select: select("layout", LAYOUTS, text2) } },
-    { name: "text", selector: { select: select("text", TEXT_MODES, text2) } },
-    { name: "headings", selector: { select: select("headings", HEADINGS, text2) } },
-    { name: "editing", selector: { select: select("editing", EDITING, text2) } }
+    { name: "title", selector: { text: {} } },
+    { name: "icon", selector: { icon: {} } },
+    { name: "layout", required: true, selector: { select: select("layout", LAYOUTS, text2) } },
+    { name: "text", required: true, selector: { select: select("text", TEXT_MODES, text2) } },
+    { name: "headings", required: true, selector: { select: select("headings", HEADINGS, text2) } },
+    { name: "group_look", required: true, selector: { select: select("group_look", GROUP_LOOKS, text2) } },
+    { name: "editing", required: true, selector: { select: select("editing", EDITING, text2) } }
   ];
 }
 function listKind(list) {
@@ -1695,23 +1515,11 @@ function listSchema(kind, text2, hiddenAttributes = []) {
         }
       }
     ] : [],
-    { name: "group", selector: { select: select("group", groupings, text2) } },
-    {
-      type: "grid",
-      name: "",
-      schema: [
-        { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
-        { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } }
-      ]
-    },
-    {
-      type: "grid",
-      name: "",
-      schema: [
-        { name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } },
-        { name: "past_limit", selector: { number: { min: 0, max: MAX_ITEMS, step: 1, mode: "box" } } }
-      ]
-    },
+    { name: "group", required: true, selector: { select: select("group", groupings, text2) } },
+    { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
+    { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
+    { name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } },
+    { name: "past_limit", selector: { number: { min: 0, max: MAX_ITEMS, step: 1, mode: "box" } } },
     { name: "hide_more", selector: { boolean: {} } },
     {
       name: "order",
@@ -1809,7 +1617,7 @@ function tidyList(list) {
   return tidied;
 }
 function configFromForm(value) {
-  const config = tidyScrollIndicator(tidyRowStep(value), DEFAULT_SCROLL_INDICATOR);
+  const config = { ...value };
   config.lists = (config.lists ?? []).filter((list) => list?.entity).map(tidyList);
   for (const key of ["title", "icon"]) {
     if (!config[key]) {
@@ -1861,7 +1669,7 @@ var ListsCardEditor = class extends i4 {
       return this.listPage(lists[this.open], this.open);
     }
     const text2 = (key) => this.text(key);
-    const data = formData(scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR));
+    const data = formData(this.config);
     return b2`
             ${this.form(data, lookSchema(text2), this.valueChanged)}
             <div class="lists">
@@ -1870,7 +1678,7 @@ var ListsCardEditor = class extends i4 {
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
                 <p class="helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${this.form(data, [...rowStepSchema(this.config, text2), ...scrollIndicatorSchema(text2)], this.valueChanged)}
+            ${this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)}
         `;
   }
   form(data, schema, changed, kind) {
@@ -2071,6 +1879,237 @@ ListsCardEditor = __decorateClass([
   t3("lists-card-editor")
 ], ListsCardEditor);
 
+// src/fade.ts
+var fadeStyles = i`
+    .fades {
+        --fade-length: min(24px, 25%);
+        scroll-padding-block: calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)) var(--fade-length, 24px);
+    }
+
+    .fade-top {
+        mask-image:
+            linear-gradient(
+                to bottom,
+                #000 var(--fade-top-offset, 0px),
+                transparent var(--fade-top-offset, 0px),
+                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px))
+            ),
+            linear-gradient(#000, #000);
+    }
+
+    .fade-bottom {
+        mask-image: linear-gradient(to top, transparent, #000 var(--fade-length, 24px)), linear-gradient(#000, #000);
+    }
+
+    .fade-top.fade-bottom {
+        mask-image:
+            linear-gradient(
+                to bottom,
+                #000 var(--fade-top-offset, 0px),
+                transparent var(--fade-top-offset, 0px),
+                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)),
+                #000 calc(100% - var(--fade-length, 24px)),
+                transparent
+            ),
+            linear-gradient(#000, #000);
+    }
+
+    /*
+     * The fade stops short of the part's own scrollbar, which a second layer keeps whole. --look-bar is what the bar
+     * takes, from look.ts, and nothing in a card without it.
+     */
+    .fade-top,
+    .fade-bottom {
+        mask-size:
+            calc(100% - var(--look-bar, 0px)) 100%,
+            var(--look-bar, 0px) 100%;
+        mask-position:
+            0 0,
+            100% 0;
+        mask-repeat: no-repeat;
+    }
+
+    /* Over the card's own scrollbar style, whatever its selector. */
+    .scroll-hidden {
+        scrollbar-width: none !important;
+    }
+
+    .scroll-hidden::-webkit-scrollbar {
+        display: none;
+    }
+`;
+function markFade(part) {
+  const hidden = part.scrollHeight - part.clientHeight;
+  part.classList.toggle("fade-top", hidden > 1 && part.scrollTop > 1);
+  part.classList.toggle("fade-bottom", hidden > 1 && hidden - part.scrollTop > 1);
+}
+var onScroll = (event) => markFade(event.currentTarget);
+var ScrollFade = class {
+  constructor(host, parts, indicator) {
+    this.host = host;
+    this.parts = parts;
+    this.indicator = indicator;
+    /** Each followed part with the children whose size it watches. */
+    this.followed = /* @__PURE__ */ new Map();
+    this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const part = this.followed.has(target) ? target : target.parentElement;
+        if (part && this.followed.has(part)) {
+          markFade(part);
+        }
+      }
+    });
+    host.addController(this);
+  }
+  hostConnected() {
+    if (this.host.hasUpdated) {
+      this.follow();
+    }
+  }
+  hostUpdated() {
+    if (this.host.isConnected) {
+      this.follow();
+    }
+  }
+  hostDisconnected() {
+    for (const part of [...this.followed.keys()]) {
+      this.forget(part);
+    }
+  }
+  follow() {
+    const indicator = this.indicator();
+    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
+    for (const part of [...this.followed.keys()]) {
+      if (!now.has(part)) {
+        this.forget(part);
+      }
+    }
+    for (const part of now) {
+      if (!this.followed.has(part)) {
+        part.addEventListener("scroll", onScroll, { passive: true });
+        this.resized?.observe(part);
+      }
+      part.classList.add("fades");
+      part.classList.toggle("scroll-hidden", indicator === "fade");
+      const before = this.followed.get(part) ?? [];
+      const children = [...part.children];
+      before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
+      children.filter((child) => !before.includes(child)).forEach((child) => this.resized?.observe(child));
+      this.followed.set(part, children);
+      markFade(part);
+    }
+  }
+  forget(part) {
+    this.followed.get(part)?.forEach((child) => this.resized?.unobserve(child));
+    this.followed.delete(part);
+    part.removeEventListener("scroll", onScroll);
+    this.resized?.unobserve(part);
+    part.classList.remove("fades", "fade-top", "fade-bottom", "scroll-hidden");
+  }
+};
+
+// src/look.ts
+var lookHeader = /* @__PURE__ */ (() => i`
+    .look-header {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        min-width: 0;
+    }
+
+    .look-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 20px;
+        line-height: 24px;
+        font-weight: 400;
+        color: var(--primary-text-color);
+    }
+
+    /* Flex boxes without a line height: an inline icon's line box sits it below the disc's centre. */
+    .look-disc {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--look-state, var(--secondary-text-color)) 16%, transparent);
+        color: var(--look-state, var(--state-icon-color, var(--secondary-text-color)));
+        --mdc-icon-size: 20px;
+    }
+
+    .look-disc ha-icon {
+        display: flex;
+    }
+
+    /* The title's 24 px line ends 4 px above the row's end, so this line starts 2 px under it. */
+    .look-sub {
+        flex: none;
+        min-width: 0;
+        margin-top: -2px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--secondary-text-color);
+    }
+
+    /* Indented to the title: the disc and the gap. */
+    .look-header:has(.look-disc) + .look-sub {
+        padding-inline-start: 40px;
+    }
+`)();
+var lookScroll = /* @__PURE__ */ (() => i`
+    .look-scroll {
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        scrollbar-color: auto;
+        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
+        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+    }
+
+    .look-scroll::-webkit-scrollbar {
+        width: 4px;
+    }
+
+    .look-scroll::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
+    }
+
+    .look-scroll::-webkit-scrollbar-thumb:hover {
+        background: var(--secondary-text-color);
+    }
+
+    /* While a fold slides, set by the card on an ancestor, the thumb would change size on every frame. */
+    .look-sliding .look-scroll::-webkit-scrollbar-thumb {
+        background: transparent;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        .look-scroll {
+            scrollbar-width: thin;
+            scrollbar-color: color-mix(in srgb, var(--secondary-text-color) 45%, transparent) transparent;
+        }
+    }
+`)();
+function markBar(host, scroller) {
+  host.style.setProperty("--look-bar", `${scroller ? scroller.offsetWidth - scroller.clientWidth : 0}px`);
+}
+function revealIn(scroller, first, last) {
+  const box = scroller.getBoundingClientRect();
+  const down = Math.min(last.getBoundingClientRect().bottom - box.bottom, first.getBoundingClientRect().top - box.top);
+  if (down > 0) {
+    scroller.scrollBy({ top: down, behavior: "smooth" });
+  }
+}
+
 // src/todo.ts
 var TODO_FEATURES = {
   create: 1,
@@ -2138,39 +2177,16 @@ function grow(field) {
   field.style.height = "auto";
   field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
 }
-var LIST_TOP_PX = 4;
-var HEADER_PX = 44;
-var HEADING_PX = 24;
-var ITEM_PX = 88;
-var BORDER_PX = 2;
-var LIST_BOTTOM_PX = 12;
+var MIN_ROWS = 3;
+var NARROW_PX = 400;
 var px = (value) => parseFloat(value) || 0;
-var CARD_PARTS = [".hd", ".list"].map((part) => `:scope > ${part}`).join(", ");
-var ICON_NAME = /^[a-z0-9-]+:[a-z0-9-]+$/i;
-function endHeight(part, scale = 1, own = true) {
-  if (own && !part.querySelector(".fold")) {
-    return part.getBoundingClientRect().height / scale;
-  }
-  const style = getComputedStyle(part);
-  const sideBySide = style.display === "flex" && !style.flexDirection.startsWith("column");
-  let height = 0;
-  for (const element of part.children) {
-    const child = element;
-    const childStyle = getComputedStyle(child);
-    if (childStyle.position === "absolute") {
-      continue;
-    }
-    let own2;
-    if (child.classList.contains("fold")) {
-      const content = child.firstElementChild?.firstElementChild;
-      own2 = child.classList.contains("open") && content ? endHeight(content, scale) : 0;
-    } else {
-      own2 = px(childStyle.marginTop) + endHeight(child, scale) + px(childStyle.marginBottom);
-    }
-    height = sideBySide ? Math.max(height, own2) : height + own2;
-  }
-  return height + px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
+function slideLeft(part) {
+  return [...part.querySelectorAll(".fold")].filter((fold) => !fold.parentElement?.closest(".fold:not(.open)")).reduce((sum, fold) => {
+    const full = fold.classList.contains("open") ? fold.firstElementChild?.scrollHeight ?? 0 : 0;
+    return sum + full - fold.getBoundingClientRect().height;
+  }, 0);
 }
+var ICON_NAME = /^[a-z0-9-]+:[a-z0-9-]+$/i;
 var ListsCard = class extends i4 {
   constructor() {
     super();
@@ -2178,8 +2194,7 @@ var ListsCard = class extends i4 {
     this.shut = /* @__PURE__ */ new Set();
     this.cut = /* @__PURE__ */ new Set();
     this.sliding = false;
-    this.filled = 0;
-    this.spare = 0;
+    this.narrow = false;
     this.todos = /* @__PURE__ */ new Map();
     this.events = /* @__PURE__ */ new Map();
     this.failed = /* @__PURE__ */ new Set();
@@ -2207,6 +2222,9 @@ var ListsCard = class extends i4 {
       if (event.propertyName !== "grid-template-rows" || !fold.classList?.contains("fold")) {
         return;
       }
+      if (fold.classList.contains("open")) {
+        this.reveal(fold);
+      }
       const moving = [...this.renderRoot.querySelectorAll(".fold")].some((f3) => f3 !== fold && (f3.getAnimations?.().length ?? 0) > 0);
       if (!moving) {
         window.clearTimeout(this.slideTimer);
@@ -2215,8 +2233,8 @@ var ListsCard = class extends i4 {
     };
     new ScrollFade(
       this,
-      () => this.heightStyle() ? this.renderRoot.querySelectorAll(".list") : [],
-      () => scrollIndicator(this.config ?? {}, DEFAULT_SCROLL_INDICATOR)
+      () => this.renderRoot.querySelectorAll(".list"),
+      () => this.config?.hide_scrollbar ? "fade" : "both"
     );
   }
   static getConfigElement() {
@@ -2254,14 +2272,21 @@ var ListsCard = class extends i4 {
     if (config.headings != null && !HEADINGS.includes(config.headings)) {
       throw invalid("invalid_headings");
     }
-    if (!validHeight(config)) {
-      throw invalid("invalid_height");
+    if (config.group_look != null && !GROUP_LOOKS.includes(config.group_look)) {
+      throw invalid("invalid_group_look");
     }
-    if (!validRowStep(config)) {
-      throw invalid("invalid_row_step");
+    const removed = removedOptions(config);
+    if (removed.length > 0) {
+      throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
     }
-    if (!validScrollIndicator(config)) {
-      throw invalid("invalid_scroll_indicator");
+    if (!validRows(config, MIN_ROWS)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(MIN_ROWS)));
+    }
+    if (!validHeight(config, MIN_ROWS)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(MIN_ROWS))));
+    }
+    if (!validListRows(config)) {
+      throw invalid("invalid_list_rows");
     }
     if (config.editing != null && !EDITING.includes(config.editing)) {
       throw invalid("invalid_editing");
@@ -2269,11 +2294,12 @@ var ListsCard = class extends i4 {
     this.config = config;
   }
   getCardSize() {
-    const items = this.lists.reduce((sum, list) => sum + (list.arranged?.groups.reduce((n5, g2) => n5 + g2.items.length, 0) ?? 0), 0);
-    return heightCardSize(this.config ?? {}, 1 + Math.max(1, items), this.minimumHeight());
+    return cardSize(this.config ?? {}, this.hasHeader() ? 1 : 0);
   }
+  /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
   getGridOptions() {
-    return { columns: 12, min_columns: 6, rows: "auto", min_rows: gridMinRows(this.minimumHeight()) };
+    const rows = gridRows(this.config ?? {});
+    return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
   }
   hasHeader() {
     return Boolean(this.config?.title || this.config?.icon || this.addTarget());
@@ -2283,15 +2309,8 @@ var ListsCard = class extends i4 {
     const lists = this.config?.lists ?? [];
     return lists.length === 1 && isTodoList(lists[0]) && this.can(lists[0], "create") ? lists[0] : void 0;
   }
-  minimumHeight() {
-    return (this.hasHeader() ? HEADER_PX : 0) + this.listTop() + HEADING_PX + ITEM_PX + LIST_BOTTOM_PX + BORDER_PX;
-  }
-  /** The list's own room at its top: a little under a header, and as much as at its bottom on a card with none, which is centred. */
-  listTop() {
-    return this.hasHeader() ? LIST_TOP_PX : LIST_BOTTOM_PX;
-  }
   heightStyle() {
-    return heightStyle(this.config ?? {}, this.layout, this.minimumHeight());
+    return heightStyle(this.config ?? {}, this.layout);
   }
   layoutMode() {
     return this.config?.layout ?? "rows";
@@ -2420,15 +2439,14 @@ var ListsCard = class extends i4 {
       const arrangeBy = (list) => colored && arrange(colored, list, Date.now(), names, { timeZone: this.timeZone(), whole, monthName: this.monthName });
       const limited2 = arrangeBy(config);
       const cut = limited2?.hidden ?? 0;
-      const open = cut > 0 && !config.hide_more && this.expanded.has(index);
-      return {
-        config,
-        name,
-        arranged: open ? arrangeBy({ ...config, limit: 0, past_limit: void 0 }) : limited2,
-        loading,
-        cut,
-        open
-      };
+      const folded = cut > 0 && !config.hide_more;
+      const unlimited = cut > 0 ? arrangeBy({ ...config, limit: 0, past_limit: void 0 }) : limited2;
+      const arranged = folded ? unlimited : limited2;
+      const within = new Set(limited2?.groups.flatMap((group) => group.items.map((item) => item.key)));
+      const extra = new Set(
+        folded ? arranged?.groups.flatMap((group) => group.items.map((item) => item.key)).filter((key) => !within.has(key)) : []
+      );
+      return { config, name, arranged, whole: unlimited, loading, cut, open: folded && this.expanded.has(index), extra };
     });
   }
   /**
@@ -2608,9 +2626,9 @@ var ListsCard = class extends i4 {
     this.titleButtonsPx = this.layoutMode() === "timeline" ? 0 : Math.max(
       0,
       ...this.lists.flatMap((list) => {
-        const pen = this.can(list.config, "update") ? 28 : 0;
+        const pen = this.can(list.config, "update") ? 32 : 0;
         return (list.arranged?.groups.flatMap((group) => group.items) ?? []).map(
-          (item) => (item.link ? 28 : 0) + (item.uid !== void 0 ? pen : 0) + (fold && item.text ? 20 : 0)
+          (item) => (item.link ? 32 : 0) + (item.uid !== void 0 ? pen : 0) + (fold && item.text ? 26 : 0)
         );
       })
     );
@@ -2624,9 +2642,11 @@ var ListsCard = class extends i4 {
     return b2`
             <ha-card style=${this.cardStyle()} class=${this.cardClass()} @transitionend=${this.slid}>
                 ${this.header()}
-                <div class="list">
-                    ${this.lists.length === 0 ? b2`<div class="empty">${this.text("common.no_lists")}</div>` : A}
-                    ${this.lists.map((list, index) => several ? this.listAsGroup(list, index) : this.listGroups(list, index))}
+                <div class="list look-scroll">
+                    <div class="list-in">
+                        ${this.lists.length === 0 ? b2`<div class="empty">${this.text("common.no_lists")}</div>` : A}
+                        ${this.lists.map((list, index) => several ? this.listAsGroup(list, index) : this.listGroups(list, index))}
+                    </div>
                 </div>
             </ha-card>
         `;
@@ -2636,9 +2656,9 @@ var ListsCard = class extends i4 {
       return A;
     }
     const title = this.config?.title ?? "";
-    return b2`<div class="hd">
-            ${this.config?.icon ? b2`<ha-icon class="hd-icon" icon=${this.config.icon}></ha-icon>` : A}
-            <div class="hd-title" title=${title}>${title}</div>
+    return b2`<div class="look-header hd">
+            ${this.config?.icon ? b2`<span class="look-disc"><ha-icon icon=${this.config.icon}></ha-icon></span>` : A}
+            <div class="look-title" title=${title}>${title}</div>
             ${this.pill()} ${this.addButton()}
         </div>`;
   }
@@ -2648,7 +2668,7 @@ var ListsCard = class extends i4 {
       return A;
     }
     return b2`<button
-            class="hd-add"
+            class="ibtn hd-add"
             title=${this.text("common.add_item")}
             aria-label=${this.text("common.add_item")}
             @click=${() => this.edit(list)}
@@ -2658,10 +2678,10 @@ var ListsCard = class extends i4 {
   }
   /**
    * Beside the title: how many items the first group has, with its name, when its tone says it matters, as "2 late"
-   * does. Otherwise the number of items on the card that aren't done.
+   * does. Otherwise the number of items on the card that aren't done. Both count what a list's limit leaves out too.
    */
   pill() {
-    const groups = this.lists.flatMap((list) => list.arranged?.groups ?? []);
+    const groups = this.lists.flatMap((list) => list.whole?.groups ?? []);
     const count = groups.reduce((sum, group) => sum + group.items.filter((item) => item.bucket !== "done").length, 0);
     if (count === 0) {
       return A;
@@ -2672,7 +2692,18 @@ var ListsCard = class extends i4 {
     }
     return b2`<span class="pill">${count}</span>`;
   }
-  /** One list on the card: its groups are the card's groups. */
+  /** Whether a named group is a panel. Left to the card, it is one when the card has more than one such group. */
+  panels() {
+    const look = this.config?.group_look ?? "panel";
+    if (look !== "auto") {
+      return look === "panel";
+    }
+    if (this.lists.length !== 1) {
+      return this.lists.length > 1;
+    }
+    return (this.lists[0].arranged?.groups.filter((group) => group.name !== void 0).length ?? 0) > 1;
+  }
+  /** One list on the card: its groups are the card's groups. A group the limit leaves out whole is folded away as one. */
   listGroups(list, index) {
     if (list.loading) {
       return A;
@@ -2682,7 +2713,10 @@ var ListsCard = class extends i4 {
     if (groups.length === 0) {
       return b2`${adding}${adding === A ? b2`<div class="empty">${this.emptyText(list)}</div>` : A}`;
     }
-    return b2`${adding}${groups.map((group) => this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group)))}
+    return b2`${adding}${groups.map((group) => {
+      const drawn = this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group));
+      return group.items.every((item) => list.extra.has(item.key)) ? this.fold(list.open, drawn, "extra") : drawn;
+    })}
         ${this.more(list, index)}`;
   }
   /** One of several lists: a group of its own, under its name. */
@@ -2709,69 +2743,84 @@ var ListsCard = class extends i4 {
         expanded.add(index);
       }
       this.expanded = expanded;
+      this.slide();
     };
-    return b2`<button class="more" aria-expanded=${list.open ? "true" : "false"} @click=${toggle}>
+    const edge = this.lists.length === 1 && this.panels() && list.arranged?.groups.some((group) => group.name);
+    return b2`<button class="more ${edge ? "edge" : ""}" aria-expanded=${list.open ? "true" : "false"} @click=${toggle}>
             ${list.open ? this.text("common.less") : this.text("common.more", { n: list.cut })}
         </button>`;
   }
   group(group, key, list, rest) {
+    const shown = this.lists[list];
+    const whole = group.items.every((item) => shown.extra.has(item.key));
+    let before = false;
     const items = b2`<div class="items">
             ${c4(
       group.items,
       (item) => item.key,
-      (item) => this.item(item, `${list} ${item.key}`, this.lists[list].config)
+      (item) => {
+        const extra = !whole && shown.extra.has(item.key);
+        const drawn = this.item(item, `${list} ${item.key}`, shown.config, before);
+        before || (before = !extra || shown.open);
+        return extra ? this.fold(shown.open, drawn, "extra") : drawn;
+      }
     )}
         </div>`;
     if (group.name === void 0) {
       return b2`<div class="grp">${items}${rest}</div>`;
     }
+    const panel = this.panels() ? "panel" : "";
     if (this.headings() === "plain") {
-      const clear = group.key === "done" ? this.clearButton(this.lists[list]) : A;
-      return b2`<div class="grp">
+      const clear = group.key === "done" ? this.clearButton(shown) : A;
+      return b2`<div class="grp ${panel}">
                 <div class="gh"><span class="gh-name" title=${group.name}>${group.name}</span>${clear}</div>
                 ${items}${rest}
             </div>`;
     }
     const open = !this.shut.has(key);
-    return b2`<div class="grp">
+    return b2`<div class="grp ${panel}">
             <button class="gh folding" aria-expanded=${open ? "true" : "false"} @click=${() => this.toggle("shut", key)}>
                 <span class="dot tone-${group.tone}"></span>
                 <span class="gh-name" title=${group.name}>${group.name}</span>
                 <span class="count">${group.items.length}</span>
-                <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
+                <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
             </button>
             ${this.fold(open, b2`${items}${rest}`)}
         </div>`;
   }
-  item(item, key, list) {
+  item(item, key, list, ruled = false) {
     const editable = item.uid !== void 0 && this.can(list, "update");
     if (editable && this.editing?.entity === list.entity && this.editing.uid === item.uid) {
-      return this.openItem(item, list);
+      return this.openItem(item, list, ruled);
     }
     const mode = this.textMode();
     const open = this.opened.has(key);
     const can = Boolean(item.text) && (mode === "fold" || mode === "clamp" && (open || this.cut.has(key)));
     const done = item.uid !== void 0 && this.shownDone(list, item);
-    const classes = ["item", this.layoutMode(), `tone-${item.tone}`, open && "open", can && "can", done && "done"].filter(Boolean).join(" ");
+    const classes = [
+      "item",
+      this.layoutMode(),
+      `tone-${item.tone}`,
+      open && "open",
+      can && "can",
+      done && "done",
+      ruled && "ruled",
+      item.color && "lined"
+    ].filter(Boolean).join(" ");
     const tick = item.uid === void 0 ? A : this.tickBox(list, item, done);
     const toggle = can ? () => this.toggle("opened", key) : void 0;
     const toggleText = can ? () => getSelection()?.toString() || this.toggle("opened", key) : void 0;
-    const source = item.link ? b2`<a class="src" href=${item.link} target="_blank" rel="noreferrer" title=${this.text("common.open_source")}
+    const source = item.link ? b2`<a class="ibtn src" href=${item.link} target="_blank" rel="noreferrer" title=${this.text("common.open_source")}
                   ><ha-icon icon="mdi:open-in-new"></ha-icon
               ></a>` : A;
-    const chevron = item.text && mode !== "full" ? can ? b2`<button
-                          class="chev ${editable ? "by-pen" : ""}"
-                          aria-label=${item.title}
-                          aria-expanded=${open ? "true" : "false"}
-                          @click=${toggle}
-                      >
-                          <ha-icon icon="mdi:chevron-down"></ha-icon>
-                      </button>` : b2`<ha-icon class="chev idle ${editable ? "by-pen" : ""}" icon="mdi:chevron-down"></ha-icon>` : A;
+    const chevron = item.text && mode !== "full" ? can ? b2`<button class="chev" aria-label=${item.title} aria-expanded=${open ? "true" : "false"} @click=${toggle}>
+                          <ha-icon icon="mdi:chevron-right"></ha-icon>
+                      </button>` : b2`<ha-icon class="chev idle" icon="mdi:chevron-right"></ha-icon>` : A;
     const text2 = item.text ? b2`<div class="tx ${mode === "clamp" && !open ? "clamp" : ""}" data-key=${key} @click=${toggleText}>${item.text}</div>` : A;
     const timeline = this.layoutMode() === "timeline";
     const chevronOnTitle = timeline || mode === "fold";
     const pen = editable ? b2`<button
-                  class="pen"
+                  class="ibtn pen"
                   title=${this.text("common.edit_item")}
                   aria-label=${`${this.text("common.edit_item")}: ${item.title}`}
                   @click=${() => this.edit(list, item)}
@@ -2812,9 +2861,9 @@ var ListsCard = class extends i4 {
         </div>`;
   }
   /** A to-do item open in the editor, which takes the place of its date and text and shows the whole text. */
-  openItem(item, list) {
+  openItem(item, list, ruled) {
     const done = this.shownDone(list, item);
-    const classes = ["item", this.layoutMode(), `tone-${item.tone}`, done && "done", "editing"].filter(Boolean).join(" ");
+    const classes = ["item", this.layoutMode(), `tone-${item.tone}`, done && "done", "editing", ruled && "ruled", item.color && "lined"].filter(Boolean).join(" ");
     const tick = this.tickBox(list, item, done);
     const editor = this.editor(list);
     if (this.layoutMode() === "timeline") {
@@ -2936,10 +2985,13 @@ var ListsCard = class extends i4 {
     const button = this.clearButton(list);
     return button === A ? A : b2`<div class="clear-row">${button}</div>`;
   }
-  /** The line beside an item, in its list's or calendar's colour, or the theme's primary colour when it has none. */
-  accent(item) {
+  /**
+   * The line beside an item, in its list's or calendar's colour. In rows only an item with a colour has one. The
+   * timeline's badge always does, in the theme's primary colour when the item has none.
+   */
+  accent(item, always = false) {
     const color = cssColor(item.color);
-    return b2`<span class="acc" style=${color ? `--lc-acc: ${color}` : ""}></span>`;
+    return color || always ? b2`<span class="acc" style=${color ? `--lc-acc: ${color}` : ""}></span>` : A;
   }
   /** A to-do item's round tick. On a list that can't be changed it only shows whether the item is done. */
   tickBox(list, item, done) {
@@ -3068,7 +3120,7 @@ var ListsCard = class extends i4 {
    * year's. A period across months has no one month to stand under, so it is its first and last day, one over the other.
    */
   badge(item) {
-    const line = this.accent(item);
+    const line = this.accent(item, true);
     const start = item.start ?? item.end;
     if (!start) {
       return b2`<div class="badge">
@@ -3104,20 +3156,54 @@ var ListsCard = class extends i4 {
     }
     this[which] = keys;
     if (which === "shut" || this.textMode() === "fold") {
-      this.sliding = true;
-      window.clearTimeout(this.slideTimer);
-      this.slideTimer = window.setTimeout(() => this.sliding = false, 1e3);
+      this.slide();
     }
   }
+  /** A fold set sliding, until its slide ends, or a second in case no end comes. */
+  slide() {
+    this.sliding = true;
+    window.clearTimeout(this.slideTimer);
+    this.slideTimer = window.setTimeout(() => this.sliding = false, 1e3);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const before = new Set(this.renderRoot.querySelectorAll(".fold.open"));
+      void this.updateComplete.then(
+        () => requestAnimationFrame(() => {
+          this.renderRoot.querySelectorAll(".fold.open").forEach((fold) => !before.has(fold) && this.reveal(fold));
+          window.clearTimeout(this.slideTimer);
+          this.sliding = false;
+        })
+      );
+    }
+  }
+  /**
+   * Scrolls the lists to show a fold that opened, with the line that opened it, as it may have opened under their edge.
+   * What a list's limit left out opens as many folds at once, down the whole list, so those are left where they are.
+   */
+  reveal(fold) {
+    const scroller = fold.closest(".list");
+    if (!scroller || fold.classList.contains("extra")) {
+      return;
+    }
+    const opener = fold.previousElementSibling;
+    const panel = fold.parentElement;
+    const last = panel?.classList.contains("panel") && panel.lastElementChild === fold ? panel : fold;
+    revealIn(scroller, opener instanceof HTMLElement ? opener : fold, last);
+  }
   /** Content that slides open and shut. A shut one stays in the page, so the change can be animated. */
-  fold(isOpen, content) {
-    return b2`<div class="fold ${isOpen ? "open" : ""}" ?inert=${!isOpen}>
+  fold(isOpen, content, classes = "") {
+    return b2`<div class="fold ${classes} ${isOpen ? "open" : ""}" ?inert=${!isOpen}>
             <div class="fold-in"><div class="fold-body">${content}</div></div>
         </div>`;
   }
   measureSoon() {
     cancelAnimationFrame(this.frame ?? 0);
     this.frame = requestAnimationFrame(() => {
+      markBar(this, this.renderRoot.querySelector(".look-scroll"));
+      const width = this.renderRoot.querySelector("ha-card")?.offsetWidth ?? 0;
+      if (width > 0 && width < NARROW_PX !== this.narrow) {
+        this.narrow = !this.narrow;
+        return;
+      }
       if (!this.findCut()) {
         this.fillRows();
       }
@@ -3142,67 +3228,48 @@ var ListsCard = class extends i4 {
     this.cut = cut;
     return true;
   }
+  /**
+   * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
+   * that leaves over goes to a list that scrolls, and otherwise is under the lists, or on a card with no header above
+   * and below them. The height is the one the card comes to once its folds have slid, so it slides there with them.
+   */
   fillRows() {
     const card = this.renderRoot.querySelector("ha-card");
-    if (!card || !card.clientWidth) {
+    const list = card?.querySelector(":scope > .list");
+    if (!card || !list) {
       return;
     }
-    const limit = fillLimit(this.config ?? {}, this.layout, this.minimumHeight());
-    const held = !limit && Boolean(heightStyle(this.config ?? {}, this.layout, this.minimumHeight()));
-    if (!limit && !held) {
-      if (this.filled) this.filled = 0;
-      if (this.spare) this.spare = 0;
+    if (this.layout !== "grid" || this.heightStyle() !== "") {
+      card.style.minHeight = "";
+      list.style.removeProperty("max-height");
       return;
     }
-    const scale = drawnScale(card);
     const style = getComputedStyle(card);
-    let content = px(style.borderTopWidth) + px(style.borderBottomWidth) + px(style.paddingTop) + px(style.paddingBottom);
-    for (const part of card.querySelectorAll(CARD_PARTS)) {
-      const partStyle = getComputedStyle(part);
-      const height = part.classList.contains("list") ? endHeight(part, scale, false) : part.getBoundingClientRect().height / scale;
-      content += px(partStyle.marginTop) + height + px(partStyle.marginBottom);
-    }
-    const list = card.querySelector(":scope > .list");
-    if (list) {
-      const listStyle = getComputedStyle(list);
-      content -= Math.max(0, px(listStyle.paddingTop) - this.listTop()) + Math.max(0, px(listStyle.paddingBottom) - LIST_BOTTOM_PX);
-    }
-    if (held) {
-      const spare2 = heldSpare(card.getBoundingClientRect().height / scale, content);
-      if (this.filled) this.filled = 0;
-      if (spare2 !== this.spare) this.spare = spare2;
-      return;
-    }
-    const filled = filledHeight(content, this.config ?? {}, limit);
-    const spare = spareRoom(filled, content);
-    if (filled !== this.filled) {
-      this.filled = filled;
-    }
-    if (spare !== this.spare) {
-      this.spare = spare;
+    const header = card.querySelector(":scope > .hd");
+    const rest = px(style.paddingTop) + px(style.borderTopWidth) + (header ? header.getBoundingClientRect().height + px(getComputedStyle(list).marginTop) : 0) + px(style.paddingBottom) + px(style.borderBottomWidth);
+    const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : list.getBoundingClientRect().height) + slideLeft(list);
+    const fill = filledHeights(rest, tall, listHeight(this.config ?? {}));
+    card.style.minHeight = `${fill.card}px`;
+    if (fill.list === void 0) {
+      list.style.removeProperty("max-height");
+    } else {
+      list.style.maxHeight = `${fill.list}px`;
     }
   }
-  /**
-   * The card's inline style: the height it is held to, or the rows it fills up to any limit, with their spare room, or a
-   * held card's when it is less than a row. Under a header the room goes between it and the lists. A card with no header
-   * is centred instead, the room split so the lists stand as far from the card's top as from its bottom.
-   */
+  /** The card's inline style: the height it is held to, or the most its lists take while it follows its content. */
   cardStyle() {
-    const style = [filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled)];
-    if (this.filled || this.spare) {
-      const top = this.hasHeader() ? this.spare : Math.floor(this.spare / 2);
-      style.push(`--lc-spare: ${top}px`, `--lc-spare-bottom: ${this.spare - top}px`);
-    }
+    const style = [this.heightStyle() || `--lc-list: ${listHeight(this.config ?? {})}px`];
     if (this.titleButtonsPx) {
       style.push(`--lc-title-buttons: ${this.titleButtonsPx}px`);
     }
-    return style.filter(Boolean).join("; ");
+    return style.join("; ");
   }
   cardClass() {
     const icons = this.lists.some((list) => list.arranged?.groups.some((group) => group.items.some((item) => item.icon || item.uid)));
     return [
-      this.heightStyle() && "held",
-      this.sliding && "sliding",
+      this.heightStyle() ? "held" : "follows",
+      this.sliding && "look-sliding",
+      this.narrow && "narrow",
       !icons && "no-icons",
       this.titleButtonsPx && "rows-buttons",
       !this.hasHeader() && "no-header"
@@ -3219,72 +3286,112 @@ var ListsCard = class extends i4 {
   }
   static get styles() {
     return [
+      lookHeader,
+      lookScroll,
       i`
                 /*
                  * A column, so that with a height of its own, given in the options or by the dashboard's grid, the
                  * header keeps its place and the lists scroll in what is left.
                  */
                 ha-card {
-                    /* ha-card's own transition covers every property, so a change in the rows filled would animate. Only a slide does. */
+                    /* ha-card's own transition covers every property, so a change of its height would animate. Only a slide does. */
                     transition: none;
                     box-sizing: border-box;
                     display: flex;
                     flex-direction: column;
                     overflow: hidden;
+                    padding: 16px;
                     container-type: inline-size;
                     --lc-warning: var(--warning-color, #ffa600);
                     --lc-highlight: var(--success-color, #43a047);
                 }
 
-                .hd {
-                    flex: none;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    padding: 12px 16px 0;
-                    min-height: 32px;
+                /* Under 400 px the card's padding is 12 px, with the scrollbar in its middle. */
+                ha-card.narrow {
+                    padding: 12px;
+                    --look-pad: 12px;
                 }
 
-                .hd-icon {
-                    flex: none;
-                    color: var(--state-icon-color);
+                /* A card with no header has no title to set its lists off, so they stand centred in any room left over. */
+                ha-card.no-header {
+                    justify-content: center;
                 }
 
-                .hd-title {
-                    flex: 1 1 auto;
-                    min-width: 0;
-                    font-size: var(--ha-card-header-font-size, 18px);
-                    line-height: 1.4;
+                button:focus-visible,
+                .src:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: 1px;
                 }
 
+                /* As wide as the card, so the outline is inside them. */
+                .gh.folding:focus-visible,
+                button.more:focus-visible {
+                    outline-offset: -2px;
+                    border-radius: 4px;
+                }
+
+                /* The count beside the title. The header holds it and a to-do list's +, as the + alone would hide what is waiting. */
                 .pill {
                     flex: none;
                     font-size: 12px;
-                    font-weight: 500;
+                    line-height: 18px;
+                    padding: 0 8px;
+                    border-radius: 999px;
                     white-space: nowrap;
-                    border-radius: 10px;
-                    padding: 1px 8px;
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.1);
+                    color: var(--secondary-text-color);
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                 }
 
                 .pill.tone-warning {
-                    background: color-mix(in srgb, var(--lc-warning) 24%, transparent);
+                    color: var(--lc-warning);
+                    background: color-mix(in srgb, var(--lc-warning) 15%, transparent);
                 }
 
                 .pill.tone-highlight {
-                    background: color-mix(in srgb, var(--lc-highlight) 24%, transparent);
+                    color: var(--lc-highlight);
+                    background: color-mix(in srgb, var(--lc-highlight) 15%, transparent);
                 }
 
-                /* The room a whole row leaves over goes under the header, or above and below the lists on a card with none. */
+                /*
+                 * The lists are as tall as their items, and scroll in a card that has less room. The room above them
+                 * is a margin, so the scrollbar starts where the first item does. At their start they reach into the
+                 * card's padding, so a focus ring there is whole.
+                 */
                 .list {
-                    flex: 1 1 auto;
+                    flex: 0 1 auto;
                     min-height: 0;
-                    padding: calc(4px + var(--lc-spare, 0px)) 0 calc(12px + var(--lc-spare-bottom, 0px));
+                    margin-top: 12px;
+                    margin-inline-start: -6px;
+                    padding-inline-start: 6px;
                 }
 
-                .grp + .grp {
-                    border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-                    margin-top: 4px;
+                .no-header > .list {
+                    margin-top: 0;
+                }
+
+                /* Following its content, the card lets its lists grow to the height the config gives them. */
+                .follows > .list {
+                    max-height: var(--lc-list);
+                }
+
+                /*
+                 * The groups are 10 px apart. Each has the room under it, as a group folded away takes its own with it,
+                 * and the lists take the last one's back.
+                 */
+                .list-in {
+                    margin-bottom: -10px;
+                }
+
+                .list-in > :not(.fold),
+                .fold-body > .grp {
+                    margin-bottom: 10px;
+                }
+
+                /* A named group is a panel, its name the first line, so what belongs to the group is plain to see. */
+                .panel {
+                    padding: 4px 10px;
+                    border-radius: 10px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
                 }
 
                 .gh {
@@ -3293,28 +3400,19 @@ var ListsCard = class extends i4 {
                     gap: 8px;
                     box-sizing: border-box;
                     width: 100%;
-                    padding: 6px 16px 2px;
+                    padding: 6px 0;
                     font: inherit;
-                    font-size: 11px;
-                    font-weight: 500;
-                    line-height: 16px;
-                    letter-spacing: 0.08em;
-                    text-transform: uppercase;
+                    font-size: 14px;
+                    font-weight: 600;
+                    line-height: 18px;
                     text-align: start;
-                    color: var(--secondary-text-color);
+                    color: var(--primary-text-color);
                     background: none;
                     border: 0;
                     overflow-wrap: anywhere;
                 }
 
                 .gh.folding {
-                    min-height: 36px;
-                    padding: 4px 12px 4px 16px;
-                    font-size: 14px;
-                    line-height: 20px;
-                    letter-spacing: normal;
-                    text-transform: none;
-                    color: var(--primary-text-color);
                     cursor: pointer;
                 }
 
@@ -3350,6 +3448,7 @@ var ListsCard = class extends i4 {
                     opacity: 0.5;
                 }
 
+                /* Points right while what it opens is shut, and turns down as it opens. */
                 .chev {
                     flex: none;
                     --mdc-icon-size: 20px;
@@ -3357,13 +3456,10 @@ var ListsCard = class extends i4 {
                     transition: transform var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
-                .gh[aria-expanded="false"] .chev {
-                    transform: rotate(-90deg);
-                }
-
+                .gh[aria-expanded="true"] .chev,
                 .item.open .act .chev,
                 .item.open .tx-row .chev {
-                    transform: rotate(180deg);
+                    transform: rotate(90deg);
                 }
 
                 .chev.idle {
@@ -3372,7 +3468,17 @@ var ListsCard = class extends i4 {
 
                 .item {
                     position: relative;
-                    padding: 4px 16px;
+                    padding: 6px 0;
+                }
+
+                /* In a panel a rule stands above each item but the first in sight. */
+                .panel .item.ruled::before {
+                    content: "";
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
                 }
 
                 /* An item's text opens from its chevron, a button, and from a click on the text. */
@@ -3386,11 +3492,6 @@ var ListsCard = class extends i4 {
                     cursor: pointer;
                 }
 
-                button.chev:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: 1px;
-                }
-
                 .item.can .tx {
                     cursor: pointer;
                 }
@@ -3399,11 +3500,7 @@ var ListsCard = class extends i4 {
                     opacity: 0.6;
                 }
 
-                /*
-                 * A dimmed badge stays solid and dims its texts, or the timeline's line would show through it. An open
-                 * editor isn't dimmed either. Both rules are as strong as the one above, so they win by coming after it.
-                 */
-                .tone-dimmed > .badge,
+                /* An open editor isn't dimmed. The rule is as strong as the one above, so it wins by coming after it. */
                 .tone-dimmed > .editor {
                     opacity: 1;
                 }
@@ -3411,10 +3508,6 @@ var ListsCard = class extends i4 {
                 /* In the timeline the editor is inside the item's body, which an open item leaves undimmed. */
                 .tone-dimmed.editing > .body {
                     opacity: 1;
-                }
-
-                .tone-dimmed > .badge > * {
-                    opacity: 0.6;
                 }
 
                 /* The date and the buttons go to a line of their own when the title has too little room beside them. */
@@ -3427,15 +3520,17 @@ var ListsCard = class extends i4 {
                     min-height: 24px;
                 }
 
+                /* As wide as its icon or tick, so those start where the group's heading does. */
                 .ic {
                     flex: none;
-                    width: 24px;
+                    width: 20px;
                     line-height: 24px;
                     text-align: center;
                     color: var(--state-icon-color);
                     --mdc-icon-size: 20px;
                 }
 
+                /* An emoji stands in for an icon, so it is sized as one, not as a text. */
                 .emoji {
                     font-size: 17px;
                 }
@@ -3486,11 +3581,21 @@ var ListsCard = class extends i4 {
                     justify-content: flex-end;
                     align-items: center;
                     height: 24px;
-                    margin-right: -5px;
+                    margin-right: -6px;
                 }
 
                 .rows-buttons .line > .act {
                     min-width: var(--lc-title-buttons);
+                }
+
+                /* Outside a panel the row ends at the card's padding, where the scrollbar is, so the buttons keep 3 px off it. */
+                .grp:not(.panel) .act {
+                    margin-right: -3px;
+                }
+
+                .grp:not(.panel) .gh > .chev,
+                .grp:not(.panel) .tx-row > .chev {
+                    margin-right: 3px;
                 }
 
                 /* A text cut to two lines, with the chevron that opens it at the end of its row. */
@@ -3507,28 +3612,54 @@ var ListsCard = class extends i4 {
 
                 /*
                  * The chevron stands between the two lines of the cut text, and stays there once it is open. Moved, not
-                 * pushed down, so a row whose text is a single line is no taller for its hidden chevron.
+                 * pushed down, so a row whose text is a single line is no taller for its hidden chevron. Under an
+                 * item's pencil it is centred on it, as both are centred 10 px from the text's edge.
                  */
                 .tx-row > .chev {
                     position: relative;
                     top: 7px;
                 }
 
-                /* Under an item's pencil, the chevron is centred on it: the pencil is 26 px, the chevron 20, and both end at the text's edge. */
-                .tx-row > .chev.by-pen {
-                    margin-right: 3px;
-                }
-
-                .src {
-                    position: relative;
+                /* A round icon button: the header's +, an item's link and pencil, the editor's own. */
+                .ibtn {
+                    flex: none;
                     display: grid;
                     place-items: center;
-                    width: 28px;
-                    height: 28px;
-                    margin: -2px 0;
+                    box-sizing: border-box;
+                    width: 32px;
+                    height: 32px;
+                    margin: 0;
+                    padding: 0;
+                    border: 0;
                     border-radius: 50%;
+                    background: none;
                     color: var(--secondary-text-color);
-                    --mdc-icon-size: 18px;
+                    cursor: pointer;
+                    --mdc-icon-size: 20px;
+                }
+
+                .ibtn ha-icon {
+                    display: flex;
+                }
+
+                .ibtn:disabled {
+                    opacity: 0.35;
+                    cursor: default;
+                }
+
+                /* On an item's title row, 24 px high, the buttons reach into the item's own padding. */
+                .act > .ibtn {
+                    margin: -4px 0;
+                }
+
+                /* A chevron is as wide as its icon, so it gives back what the row was pulled out by. */
+                .act > .chev {
+                    margin-right: 6px;
+                }
+
+                /* The header's +, its icon ending where the items' buttons' icons do. */
+                .hd-add {
+                    margin-right: -6px;
                 }
 
                 /* A to-do item's tick: a ring, filled in the highlight colour once done. */
@@ -3557,9 +3688,8 @@ var ListsCard = class extends i4 {
                     cursor: pointer;
                 }
 
-                button.tick:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: 2px;
+                .ic > .tick {
+                    margin: 2px 0;
                 }
 
                 .tick ha-icon {
@@ -3585,31 +3715,9 @@ var ListsCard = class extends i4 {
                     text-decoration: line-through;
                 }
 
-                /* The header's +, its icon ending where the pill's text does, as the item buttons' icons do. */
-                .hd-add {
-                    flex: none;
-                    display: grid;
-                    place-items: center;
-                    width: 32px;
-                    height: 32px;
-                    margin: -4px -9px -4px -6px;
-                    padding: 0;
-                    border: 0;
-                    border-radius: 50%;
-                    background: none;
-                    color: var(--secondary-text-color);
-                    cursor: pointer;
-                }
-
                 @media (hover: hover) {
-                    .hd-add:hover,
-                    .ibtn:hover:not(:disabled),
-                    .src:hover {
+                    .ibtn:hover:not(:disabled) {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
-                        color: var(--primary-text-color);
-                    }
-                    .pen:hover {
-                        background: color-mix(in srgb, var(--primary-text-color) 14%, transparent);
                         color: var(--primary-text-color);
                     }
                     button.more:hover,
@@ -3632,7 +3740,8 @@ var ListsCard = class extends i4 {
                         border-color: var(--secondary-text-color);
                         background: var(--secondary-text-color);
                     }
-                    .tbtn:not(.fill):not(:disabled):hover {
+                    .tbtn:not(.fill):not(:disabled):hover,
+                    .clear:hover {
                         text-decoration: underline;
                     }
                     .tbtn.fill:not(:disabled):hover {
@@ -3646,7 +3755,7 @@ var ListsCard = class extends i4 {
                     display: flex;
                     flex-direction: column;
                     gap: 10px;
-                    padding: 8px 0 6px 34px;
+                    padding: 8px 0 6px 30px;
                 }
 
                 .timeline .editor,
@@ -3676,7 +3785,7 @@ var ListsCard = class extends i4 {
                     font: inherit;
                     font-size: 14px;
                     color: var(--primary-text-color);
-                    background: var(--input-fill-color, rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06));
+                    background: var(--input-fill-color, color-mix(in srgb, var(--primary-text-color) 6%, transparent));
                     border: 0;
                     border-bottom: 1px solid var(--secondary-text-color);
                     border-radius: 4px 4px 0 0;
@@ -3719,7 +3828,6 @@ var ListsCard = class extends i4 {
                     flex-wrap: wrap;
                     align-items: center;
                     gap: 4px;
-                    margin-right: -5px;
                 }
 
                 .btns .sp {
@@ -3757,25 +3865,6 @@ var ListsCard = class extends i4 {
                     color: var(--error-color, #db4437);
                 }
 
-                .ibtn {
-                    display: grid;
-                    place-items: center;
-                    width: 32px;
-                    height: 32px;
-                    padding: 0;
-                    border: 0;
-                    border-radius: 50%;
-                    background: none;
-                    color: var(--secondary-text-color);
-                    cursor: pointer;
-                    --mdc-icon-size: 20px;
-                }
-
-                .ibtn:disabled {
-                    opacity: 0.35;
-                    cursor: default;
-                }
-
                 /* "Delete done", beside the done group's heading or on a row of its own, and its question. */
                 .clear {
                     flex: none;
@@ -3783,16 +3872,10 @@ var ListsCard = class extends i4 {
                     font: inherit;
                     font-size: 12px;
                     font-weight: 400;
-                    letter-spacing: normal;
-                    text-transform: none;
                     color: var(--primary-color);
                     background: none;
                     border: 0;
                     cursor: pointer;
-                }
-
-                .clear:hover {
-                    text-decoration: underline;
                 }
 
                 .clear.del {
@@ -3806,46 +3889,16 @@ var ListsCard = class extends i4 {
                     gap: 10px;
                     font-size: 12px;
                     font-weight: 400;
-                    letter-spacing: normal;
-                    text-transform: none;
                 }
 
                 .clear-row {
                     display: flex;
                     justify-content: flex-end;
-                    padding: 2px 16px;
-                }
-
-                /* A to-do item's edit button, a rounded square, as wide as a link's button. Last on its row, it ends where the texts do. */
-                .pen {
-                    position: relative;
-                    display: grid;
-                    place-items: center;
-                    box-sizing: border-box;
-                    width: 26px;
-                    height: 26px;
-                    margin: -1px 0 -1px 2px;
-                    padding: 0;
-                    border: 0;
-                    border-radius: 7px;
-                    /* From the text's own colour, as a theme may leave --rgb-primary-text-color at Home Assistant's dark default. */
-                    background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
-                    color: var(--secondary-text-color);
-                    cursor: pointer;
-                    --mdc-icon-size: 16px;
-                }
-
-                .act > .pen:last-child {
-                    left: -5px;
-                }
-
-                .pen:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: 1px;
+                    padding: 2px 0 6px;
                 }
 
                 .sub {
-                    padding: 0 0 0 34px;
+                    padding: 0 0 0 30px;
                 }
 
                 .lb {
@@ -3869,7 +3922,7 @@ var ListsCard = class extends i4 {
                     overflow: hidden;
                 }
 
-                /* The timeline: a date badge, with a line running from each badge to the next. */
+                /* The timeline: a date badge before each item. */
                 .item.timeline {
                     display: flex;
                     align-items: flex-start;
@@ -3879,10 +3932,10 @@ var ListsCard = class extends i4 {
                 }
 
                 /*
-                 * The line beside an item, 12 px from what is on each side of it: the card's padding edge and the item's
-                 * icon or title in rows, the badge and the text in the timeline, where it is as tall as the badge. It is
-                 * placed absolutely, as a line stretched by the item would be measured at the item's height while a
-                 * fold slides.
+                 * The line beside an item, in its list's or calendar's colour. In rows it stands at the item's start,
+                 * with 12 px to the icon or title, and only an item with a colour has one. In the timeline it stands
+                 * 12 px from the badge and from the text, as tall as the badge. It is placed absolutely, as a line
+                 * stretched by the item would be measured at the item's height while a fold slides.
                  */
                 .acc {
                     position: absolute;
@@ -3892,14 +3945,14 @@ var ListsCard = class extends i4 {
                     pointer-events: none;
                 }
 
-                .item.rows {
-                    padding-left: 30px;
+                .item.rows.lined {
+                    padding-left: 14px;
                 }
 
                 .item.rows > .acc {
-                    left: 16px;
-                    top: 6px;
-                    bottom: 6px;
+                    left: 0;
+                    top: 8px;
+                    bottom: 8px;
                 }
 
                 .item.timeline > .body {
@@ -3916,7 +3969,7 @@ var ListsCard = class extends i4 {
                     flex: none;
                     position: relative;
                     width: 52px;
-                    /* Whole pixels, as its lines alone come to 35.75, and the items beside a title alone would end a fraction short. */
+                    /* Whole pixels, as its lines alone come to a fraction less, and the items beside a title alone would end a fraction short. */
                     min-height: 36px;
                     box-sizing: border-box;
                     margin: 7px 0;
@@ -3924,7 +3977,6 @@ var ListsCard = class extends i4 {
                     border-radius: 6px;
                     padding: 4px 0 3px;
                     line-height: 1.15;
-                    background: var(--card-background-color, #fff);
                     box-shadow: inset 0 0 0 1px var(--divider-color, rgba(0, 0, 0, 0.12));
                 }
 
@@ -3937,7 +3989,7 @@ var ListsCard = class extends i4 {
                 }
 
                 .day {
-                    font-size: 15px;
+                    font-size: 14px;
                     font-weight: 500;
                     white-space: nowrap;
                 }
@@ -3951,7 +4003,7 @@ var ListsCard = class extends i4 {
 
                 .month,
                 .year {
-                    font-size: 10px;
+                    font-size: 11px;
                     text-transform: uppercase;
                     letter-spacing: 0.04em;
                     color: var(--secondary-text-color);
@@ -3996,47 +4048,41 @@ var ListsCard = class extends i4 {
                 }
 
                 .timeline .act {
-                    margin-top: 6px;
+                    margin-top: 13px;
                 }
 
                 .timeline .lb .when {
                     line-height: inherit;
                 }
 
-                .more,
                 .empty {
-                    padding: 4px 16px 2px;
-                    font-size: 12px;
+                    font-size: 13px;
                     color: var(--secondary-text-color);
                 }
 
-                .empty {
-                    font-size: 13px;
-                    padding-top: 8px;
-                }
-
-                /* The row of what the limit leaves out is a button that opens it, looking like the row it was. */
+                /* The row of what the limit leaves out is a button that opens it. Under panels it starts where their texts do. */
                 button.more {
                     display: block;
                     width: 100%;
-                    margin: 0;
+                    padding: 2px 0;
                     border: 0;
                     background: none;
                     font: inherit;
                     font-size: 12px;
+                    line-height: 16px;
                     text-align: start;
+                    color: var(--secondary-text-color);
                     cursor: pointer;
                 }
 
-                button.more:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: -2px;
-                    border-radius: 4px;
+                .list-in > button.more.edge {
+                    padding-inline: 10px;
                 }
 
                 .fold {
                     display: grid;
                     grid-template-rows: 0fr;
+                    min-width: 0;
                     transition: grid-template-rows var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
@@ -4044,13 +4090,15 @@ var ListsCard = class extends i4 {
                     grid-template-rows: 1fr;
                 }
 
+                /* It clips what slides, so it reaches as far as a button's ground and a focus ring do. */
                 .fold-in {
                     min-height: 0;
                     overflow: hidden;
+                    margin-inline: -6px;
+                    padding-inline: 6px;
                 }
 
-                /* Held to a height, the header keeps to one line and the lists scroll, measured the same whether they do or not. */
-                .held .hd-title,
+                /* Held to a height, the texts keep to one line and the lists scroll, measured the same whether they do or not. */
                 .held .ti,
                 .held .lb,
                 .held .gh-name {
@@ -4067,36 +4115,15 @@ var ListsCard = class extends i4 {
                     flex-basis: 0;
                 }
 
-                /* The lists' rows are as wide whether they scroll or not. */
-                .held .list {
-                    overflow-y: auto;
-                    scrollbar-width: thin;
-                    scrollbar-gutter: stable;
-                }
-
-                /* A card with no header has as much room above its lists as below them. */
-                .no-header > .list {
-                    padding-top: calc(12px + var(--lc-spare, 0px));
-                }
-
-                .sliding.held .list {
-                    overflow-y: hidden;
-                }
-
-                /* The rows the card fills, and the spare room above the lists, change along with a slide, not on ha-card's own timing. */
-                ha-card.sliding {
+                /* The card slides to its new height with the fold that changes it. */
+                ha-card.look-sliding {
                     transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
-                }
-
-                ha-card.sliding > .list {
-                    transition: padding var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 @media (prefers-reduced-motion: reduce) {
                     .fold,
                     .chev,
-                    ha-card.sliding,
-                    ha-card.sliding > .list {
+                    ha-card.look-sliding {
                         transition: none;
                     }
                 }
@@ -4128,10 +4155,7 @@ __decorateClass([
 ], ListsCard.prototype, "sliding", 2);
 __decorateClass([
   r5()
-], ListsCard.prototype, "filled", 2);
-__decorateClass([
-  r5()
-], ListsCard.prototype, "spare", 2);
+], ListsCard.prototype, "narrow", 2);
 __decorateClass([
   r5()
 ], ListsCard.prototype, "todos", 2);
@@ -4172,6 +4196,5 @@ if (!customElements.get("lists-card")) {
   });
 }
 export {
-  ListsCard,
-  endHeight
+  ListsCard
 };
