@@ -1678,7 +1678,8 @@ var ListsCardEditor = class extends i4 {
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
                 <p class="helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)}
+            ${// Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
+    heightStyle(this.config ?? {}, "grid") ? A : this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)}
         `;
   }
   form(data, schema, changed, kind) {

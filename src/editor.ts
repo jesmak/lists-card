@@ -12,7 +12,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import { DEFAULT_TONES, MAX_DAYS, MAX_ITEMS } from "./lists";
-import { DEFAULT_LIST_ROWS } from "./list-size";
+import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import { BUCKETS, EDITING, FIELDS, GROUPINGS, GROUP_LOOKS, HEADINGS, LAYOUTS, TEXT_MODES, TONES } from "./types";
 import type { BucketConfig, FieldMap, ListConfig, ListsCardConfig } from "./types";
 
@@ -361,7 +361,12 @@ export class ListsCardEditor extends LitElement {
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
                 <p class="helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)}
+            ${
+                // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
+                heightStyle(this.config ?? {}, "grid")
+                    ? nothing
+                    : this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)
+            }
         `;
     }
 
