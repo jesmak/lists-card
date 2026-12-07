@@ -293,7 +293,8 @@ export function calendarItems(events: CalendarEvent[], entity: string): Item[] {
  * limit for the others, so a total of 5 with 2 past is 2 past and 3 to come. Without one, the limit takes them in order.
  */
 function limited<T extends { item: Placed }>(placed: T[], list: ListConfig): T[] {
-    const total = list.limit ? Math.min(list.limit, MAX_ITEMS) : MAX_ITEMS;
+    // A list that shows what fits is given a number by the card, which measures it.
+    const total = typeof list.limit === "number" && list.limit ? Math.min(list.limit, MAX_ITEMS) : MAX_ITEMS;
     if (list.past_limit == null) {
         return placed.slice(0, total);
     }
@@ -305,6 +306,32 @@ function limited<T extends { item: Placed }>(placed: T[], list: ListConfig): T[]
     const others = placed.filter((entry) => entry.item.bucket !== "before").slice(0, total - past.length);
     const kept = new Set([...past, ...others]);
     return placed.filter((entry) => kept.has(entry));
+}
+
+/**
+ * How many items each list that shows what fits has: one, when it has any, and then one more for each list in turn for
+ * as long as they all fit the room. `tall` is a list's height with that many items, and `refused` says which counts have
+ * been seen not to fit, whatever the heights promised.
+ */
+export function fitCounts(
+    totals: number[],
+    room: number,
+    tall: (list: number, count: number) => number,
+    refused: (counts: number[]) => boolean = () => false,
+): number[] {
+    const counts = totals.map((total) => Math.min(1, total));
+    const height = (of: number[]) => of.reduce((sum, count, list) => sum + tall(list, count), 0);
+    for (let grew = true; grew;) {
+        grew = false;
+        totals.forEach((total, list) => {
+            const next = counts.map((count, index) => (index === list ? count + 1 : count));
+            if (counts[list] < total && height(next) <= room && !refused(next)) {
+                counts[list] += 1;
+                grew = true;
+            }
+        });
+    }
+    return counts;
 }
 
 /** A time's day in a time zone, the browser's when none is given, as days since the epoch. */
@@ -341,10 +368,11 @@ export function bucketOf(item: Item, today: number, timeZone?: string): Bucket {
 export function validList(list: unknown): list is ListConfig {
     const config = list as ListConfig | null;
     const bucket = (value: unknown) => {
-        const b = value as { tone?: Tone; days?: unknown; farthest_first?: unknown } | null | undefined;
+        const b = value as { name?: unknown; tone?: Tone; days?: unknown; farthest_first?: unknown } | null | undefined;
         return (
             b == null ||
             (typeof b === "object" &&
+                textOrUnset(b.name) &&
                 (b.tone == null || TONES.includes(b.tone)) &&
                 (b.days == null || count(b.days)) &&
                 (b.farthest_first == null || typeof b.farthest_first === "boolean"))
@@ -374,7 +402,8 @@ export function validList(list: unknown): list is ListConfig {
         textOrUnset(config.empty) &&
         (config.fields == null || (typeof config.fields === "object" && Object.values(config.fields).every(textOrUnset))) &&
         (config.group == null || GROUPINGS.includes(config.group)) &&
-        (config.limit == null || count(config.limit)) &&
+        // 0 is 1.0's way of saying all.
+        (config.limit == null || config.limit === "fit" || (count(config.limit) && config.limit <= MAX_ITEMS)) &&
         (config.past_limit == null || count(config.past_limit)) &&
         (config.hide_more == null || typeof config.hide_more === "boolean") &&
         (config.order == null || (Array.isArray(config.order) && config.order.every((b) => BUCKETS.includes(b)))) &&

@@ -99,6 +99,42 @@ describe("one list", () => {
         expect(texts(element, ".pill")).toEqual(["3"]);
     });
 
+    it("keeps a list that shows what fits out of sight until it is measured, then cuts it to the count", async () => {
+        const fitting = { ...CHORES, limit: "fit" as const };
+        const element = await card(hassWith(chores), { lists: [fitting] });
+        const shown = async (count: number) => {
+            (element as unknown as { fits: Map<number, number> }).fits = new Map([[0, count]]);
+            await element.updateComplete;
+            return texts(element, ".ti").filter((title) => !texts(element, ".fold:not(.open) .ti").includes(title));
+        };
+        // happy-dom lays nothing out, so the card never measures, and the counts are set as its measuring would.
+        expect(element.shadowRoot!.querySelector("ha-card.fitting")).not.toBeNull();
+        expect(await shown(1)).toEqual(["Water the plants"]);
+        expect(element.shadowRoot!.querySelector("ha-card.fitting")).toBeNull();
+        // The groups left out whole have no heading in sight, and one line at the list's end stands for them.
+        expect(texts(element, ".gh-name").filter((name) => !texts(element, ".fold:not(.open) .gh-name").includes(name))).toHaveLength(1);
+        expect(texts(element, ".list-in > .more.line")).toEqual(["+ 2 more"]);
+        element.shadowRoot!.querySelector<HTMLButtonElement>(".list-in > .more.line")!.click();
+        await element.updateComplete;
+        expect(texts(element, ".fold:not(.open) .ti")).toEqual([]);
+        expect(await shown(3)).toEqual(["Water the plants", "Dishes", "Laundry"]);
+        expect(texts(element, ".more")).toEqual([]);
+        // A list that is only its first items says nothing of the rest, and counts beside the title only those in
+        // sight that aren't over, one of the two.
+        element.setConfig({ type: "custom:lists-card", title: "Home", lists: [{ ...fitting, hide_more: true }] });
+        expect(await shown(2)).toEqual(["Water the plants", "Dishes"]);
+        expect(texts(element, ".more")).toEqual([]);
+        expect(texts(element, ".pill")).toEqual(["1"]);
+    });
+
+    it("refuses a quoted hide_scrollbar and a number as a title or an icon", () => {
+        const element = document.createElement("lists-card") as ListsCard;
+        for (const extra of [{ hide_scrollbar: "false" }, { title: 5 }, { icon: 5 }]) {
+            expect(() => element.setConfig({ type: "custom:lists-card", lists: [], ...extra } as never)).toThrow();
+        }
+        expect(() => element.setConfig({ type: "custom:lists-card", lists: [], hide_scrollbar: true, title: "" })).not.toThrow();
+    });
+
     it("says how many items its limit left out, slides them open on a tap and shut on another", async () => {
         const element = await card(hassWith(chores), { lists: [{ ...CHORES, group: "none" as const, limit: 1 }] });
         // What the limit leaves out is drawn folded away, so it can slide open.
@@ -570,7 +606,7 @@ describe("a to-do list", () => {
         expect(element.shadowRoot!.querySelectorAll(".ti .tick")).toHaveLength(3);
     });
 
-    it("lets go of its list when it leaves the page or no longer shows it", async () => {
+    it("lets go of its list when it no longer shows it", async () => {
         const { element, unsubscribed } = await todoCard();
         element.setConfig({ type: "custom:lists-card", lists: [CHORES] });
         await element.updateComplete;
@@ -665,7 +701,7 @@ describe("editing a to-do list", () => {
         expect(root(element).querySelector(".editor")).toBeNull();
     });
 
-    it("lets an open item's editor take clicks: the item isn't one whose parts let clicks through", async () => {
+    it("doesn't mark an item open in the editor as one whose parts let clicks through", async () => {
         const { element } = await editable();
         await openItem(element, "Laundry");
         const open = root(element).querySelector(".item.editing")!;
@@ -756,7 +792,7 @@ describe("editing a to-do list", () => {
         expect(tick.hasAttribute("quiet")).toBe(false);
     });
 
-    it("opens no editor on a tap: a tap only opens a text that is cut, and an item's edit button opens the editor", async () => {
+    it("opens the editor from an item's edit button, and gives an item with no cut text nothing to open", async () => {
         const { element } = await editable();
         const item = [...root(element).querySelectorAll(".item")].find((e) => e.querySelector(".ti")!.textContent === "Dishes")!;
         // happy-dom lays nothing out, so no text is cut, and the item has nothing to open.

@@ -2,7 +2,7 @@
     "common": {
         "name": "Lists card",
         "description": "Any list an entity holds, such as tasks, events or notices, grouped by time or by a key",
-        "invalid_configuration": "Invalid configuration. Each entry under lists needs an entity, more entities (entities) are for a calendar's list only, group must be time, key, month or none, limit a whole number, order a list of before, now, after and done, and a tone plain, warning, highlight or dimmed.",
+        "invalid_configuration": "Invalid configuration. Each entry under lists needs an entity, more entities (entities) are for a calendar's list only, group must be time, key, month or none, limit a whole number or fit, order a list of before, now, after and done, and a tone plain, warning, highlight or dimmed.",
         "invalid_layout": "Invalid layout. Layout must be rows or timeline.",
         "invalid_text": "Invalid text mode. Text must be full, clamp or fold.",
         "invalid_headings": "Invalid headings. Headings must be plain or fold.",
@@ -108,6 +108,8 @@
         "days_ahead_helper": "How many days ahead items to come are shown. If the field is empty, no day limit is used.",
         "days_ahead_calendar_helper": "How many days ahead the events are fetched (max. 365). If the field is empty, the events are fetched a year ahead.",
         "group_none": "None, one list",
+        "limit_fit": "As many items as fit",
+        "limit_fit_helper": "The list shows the items that fit without scrolling",
         "limit": "Most items shown",
         "limit_helper": "The most items shown, 100 at most. If there are more items than can be shown, the card says how many were left out.",
         "past_limit": "Most past items",

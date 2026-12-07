@@ -11,7 +11,7 @@ import {
     notListAttributes,
     tidyList,
 } from "../src/editor";
-import type { ListsCardConfig } from "../src/types";
+import type { ListConfig, ListsCardConfig } from "../src/types";
 
 const TYPE = "custom:lists-card";
 
@@ -182,6 +182,17 @@ describe("tidyList", () => {
         expect(limit).toContain('"min":1');
         expect(limit).toContain('"max":100');
         expect(listFormData({ entity: "sensor.chores" }).limit).toBeUndefined();
+    });
+
+    it("has a switch for showing what fits, which is the limit's other value and takes the number's field away", () => {
+        const list: ListConfig = { entity: "calendar.home", limit: "fit" };
+        expect(listFormData(list)).toMatchObject({ limit_fit: true, limit: undefined });
+        const fields = (fit: boolean) => listSchema("calendar", (key) => key, [], fit).map((entry) => entry.name);
+        expect(fields(true)).not.toContain("limit");
+        expect(fields(false)).toEqual(expect.arrayContaining(["limit_fit", "limit"]));
+        expect(tidyList(listFromForm({ ...listFormData({ entity: "calendar.home", limit: 5 }), limit_fit: true }))).toEqual(list);
+        // Turned off, the list has no limit until a number is given.
+        expect(tidyList(listFromForm({ ...listFormData(list), limit_fit: false }))).toEqual({ entity: "calendar.home" });
     });
 
     it("keeps a past limit of 0, which shows no past items", () => {

@@ -10,6 +10,7 @@ import {
     colorOf,
     cssColor,
     dig,
+    fitCounts,
     isCalendarList,
     isTodoList,
     parseWhen,
@@ -39,6 +40,37 @@ const item = (title: string, start?: string, end?: string, more: Partial<Item> =
     start: parseWhen(start),
     end: parseWhen(end),
     ...more,
+});
+
+describe("fitCounts", () => {
+    // Every item 20 px tall.
+    const tall = (_list: number, count: number) => count * 20;
+
+    it("gives one list as many items as fit the room, all of them when they do", () => {
+        expect(fitCounts([10], 100, tall)).toEqual([5]);
+        expect(fitCounts([10], 119, tall)).toEqual([5]);
+        expect(fitCounts([3], 100, tall)).toEqual([3]);
+    });
+
+    it("shows one item of a list that has any, even when it doesn't fit, and none of an empty one", () => {
+        expect(fitCounts([10, 0], 5, tall)).toEqual([1, 0]);
+    });
+
+    it("gives the lists an item each in turn, and a short list's room to the others", () => {
+        expect(fitCounts([10, 10], 100, tall)).toEqual([3, 2]);
+        expect(fitCounts([1, 10], 100, tall)).toEqual([1, 4]);
+    });
+
+    it("goes on past a count that doesn't fit to none that does", () => {
+        // The line that says what was left out is 20 px and goes with the last item, so four are 100 px and so are five.
+        const lined = (_list: number, count: number) => (count >= 5 ? 100 : count * 20 + 20);
+        expect(fitCounts([5], 100, lined)).toEqual([5]);
+        expect(fitCounts([5], 99, lined)).toEqual([3]);
+    });
+
+    it("stops under the counts seen not to fit", () => {
+        expect(fitCounts([10], 100, tall, (counts) => counts[0] >= 5)).toEqual([4]);
+    });
 });
 
 describe("dig", () => {
@@ -530,6 +562,10 @@ describe("validList", () => {
         expect(validList("sensor.chores")).toBe(false);
         expect(validList({ entity: "sensor.chores", group: "person" })).toBe(false);
         expect(validList({ entity: "sensor.chores", limit: -1 })).toBe(false);
+        expect(validList({ entity: "sensor.chores", limit: 101 })).toBe(false);
+        expect(validList({ entity: "sensor.chores", limit: "fit" })).toBe(true);
+        expect(validList({ entity: "sensor.chores", limit: "soon" })).toBe(false);
+        expect(validList({ entity: "sensor.chores", before: { name: 5 } })).toBe(false);
         expect(validList({ entity: "sensor.chores", order: ["later"] })).toBe(false);
         expect(validList({ entity: "sensor.chores", before: { tone: "red" } })).toBe(false);
         expect(validList({ entity: "sensor.chores", before: { farthest_first: true } })).toBe(true);

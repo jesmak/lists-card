@@ -95,7 +95,7 @@ export function notListAttributes(attributes: Record<string, unknown> | undefine
  * The fields of one list's page, those its kind can use. A field inside an object selector takes its helper from
  * `description`, as ha-form's computeHelper doesn't reach it.
  */
-export function listSchema(kind: ListKind, text: Text, hiddenAttributes: string[] = []) {
+export function listSchema(kind: ListKind, text: Text, hiddenAttributes: string[] = [], fit = false) {
     // The days the earlier and coming groups reach are fields of the page itself. Only the done group's reach stays its own.
     const bucket = (name: string) => ({
         name,
@@ -177,7 +177,9 @@ export function listSchema(kind: ListKind, text: Text, hiddenAttributes: string[
         { name: "group", required: true, selector: { select: select("group", groupings, text) } },
         { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
         { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
-        { name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } },
+        { name: "limit_fit", selector: { boolean: {} } },
+        // A list that shows what fits has no number to set.
+        ...(fit ? [] : [{ name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } }]),
         { name: "past_limit", selector: { number: { min: 0, max: MAX_ITEMS, step: 1, mode: "box" } } },
         { name: "hide_more", selector: { boolean: {} } },
         {
@@ -229,6 +231,8 @@ export function listFormData(list: ListConfig): Record<string, unknown> {
         after: withoutDays("after"),
         days_back: list.before?.days,
         days_ahead: list.after?.days,
+        limit: list.limit === "fit" ? undefined : list.limit,
+        limit_fit: list.limit === "fit",
     };
 }
 
@@ -237,14 +241,16 @@ export function listFromForm(value: Record<string, unknown>): ListConfig {
     const {
         days_back: back,
         days_ahead: ahead,
+        limit_fit: fit,
         ...list
-    } = value as unknown as ListConfig & { days_back?: number | null; days_ahead?: number | null };
+    } = value as unknown as ListConfig & { days_back?: number | null; days_ahead?: number | null; limit_fit?: boolean };
     const reach = (bucket: "before" | "after", days: number | null | undefined) => {
         const rest = { ...(list[bucket] ?? {}) };
         delete rest.days;
         return days == null ? rest : { ...rest, days };
     };
-    return { ...list, before: reach("before", back), after: reach("after", ahead) };
+    // The switch is the limit's other value, so the number goes when it is turned on.
+    return { ...list, ...(fit ? { limit: "fit" as const } : {}), before: reach("before", back), after: reach("after", ahead) };
 }
 
 /** The form's values: the config over the defaults. An option left empty in YAML is null, and shows its default. */
@@ -447,6 +453,7 @@ export class ListsCardEditor extends LitElement {
                     text,
                     // The list's own attribute stays on offer even when it holds nothing at the moment.
                     notListAttributes(this.hass?.states[list.entity]?.attributes).filter((name) => name !== list.attribute),
+                    list.limit === "fit",
                 ),
                 changed,
                 listKind(list),
