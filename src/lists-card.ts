@@ -24,6 +24,7 @@ import {
     colorOf,
     cssColor,
     dayOf,
+    fitCounts,
     isCalendarList,
     isTodoList,
     readItems,
@@ -83,6 +84,10 @@ interface Shown {
     loading?: boolean;
     /** The keys of the items the limit leaves out, which are drawn folded away so they slide open. */
     extra: Set<string>;
+    /** The list as its limit cuts it, which the count beside the title is from when nothing is said of the rest. */
+    cut?: Arranged;
+    /** With `limit: fit`, the keys of the items a limit of that many would show. */
+    within?: (limit: number) => string[];
 }
 
 /** A ticked to-do item, by its list's entity and its uid: as it was, which keeps its place and its date, and whether it is shown done. */
@@ -160,6 +165,11 @@ export class ListsCard extends LitElement {
     @state() private asking = new Set<string>();
     /** The groups, by their keys on the card, whose items beyond the limit have been opened. */
     @state() private expanded = new Set<string>();
+    /** How many items each list with `limit: fit` shows, by its place on the card, once measured. */
+    @state() private fits = new Map<number, number>();
+    /** The counts seen not to fit, and the room, width and items they were seen with. */
+    private refused = new Set<string>();
+    private refusedFor = "";
     private focusEditor = false;
 
     private subscriptions = new Map<string, Promise<() => Promise<void>>>();
@@ -237,6 +247,16 @@ export class ListsCard extends LitElement {
         if (config.editing != null && !EDITING.includes(config.editing)) {
             throw invalid("invalid_editing");
         }
+        // A quoted "false" would otherwise count as set, and a number as a title or an icon would fail later.
+        const typed = (value: unknown, type: string) => value == null || typeof value === type;
+        if (!typed(config.title, "string") || !typed(config.icon, "string") || !typed(config.hide_scrollbar, "boolean")) {
+            throw invalid("invalid_configuration");
+        }
+        // What was measured and opened belongs to the lists as they were.
+        this.fits = new Map();
+        this.refused.clear();
+        this.refusedFor = "";
+        this.expanded = new Set();
         this.config = config;
     }
 
@@ -391,7 +411,7 @@ export class ListsCard extends LitElement {
         this.watchSources();
         const names = Object.fromEntries(BUCKETS.map((bucket) => [bucket, this.text(`common.bucket_${bucket}`)])) as Record<Bucket, string>;
         const whole = this.config.lists.length > 1;
-        this.lists = this.config.lists.map((config) => {
+        this.lists = this.config.lists.map((config, index) => {
             const entity = this.hass?.states[config.entity];
             const name =
                 config.name ||
@@ -410,17 +430,23 @@ export class ListsCard extends LitElement {
                 items && !isCalendarList(config) && config.color ? items.map((item) => ({ ...item, color: config.color })) : items;
             const arrangeBy = (list: ListConfig) =>
                 colored && arrange(colored, list, Date.now(), names, { timeZone: this.timeZone(), whole, monthName: this.monthName });
-            const limited = arrangeBy(config);
+            const fit = config.limit === "fit";
+            // Until it is measured, a list that shows what fits has all its items, and the card keeps it out of sight.
+            const limited = arrangeBy(fit ? { ...config, limit: this.fits.get(index) } : config);
             const cut = limited?.hidden ?? 0;
-            // What the limit leaves out is drawn too, folded away, unless the list never shows it.
-            const folded = cut > 0 && !config.hide_more;
+            // What the limit leaves out is drawn too, folded away, unless the list never shows it. A list that shows
+            // what fits always draws it, as its height is what the next measuring goes by.
+            const folded = cut > 0 && (!config.hide_more || fit);
             const unlimited = cut > 0 ? arrangeBy({ ...config, limit: 0, past_limit: undefined }) : limited;
             const arranged = folded ? unlimited : limited;
             const within = new Set(limited?.groups.flatMap((group) => group.items.map((item) => item.key)));
             const extra = new Set(
                 folded ? arranged?.groups.flatMap((group) => group.items.map((item) => item.key)).filter((key) => !within.has(key)) : [],
             );
-            return { config, name, arranged, whole: unlimited, loading, extra };
+            const keys = (of: Arranged | false | undefined) =>
+                of ? of.groups.flatMap((group) => group.items.map((item) => item.key)) : [];
+            const fitted = fit && colored ? (limit: number) => keys(arrangeBy({ ...config, limit })) : undefined;
+            return { config, name, arranged, whole: unlimited, loading, extra, cut: limited || undefined, within: fitted };
         });
     }
 
@@ -700,7 +726,7 @@ export class ListsCard extends LitElement {
      * off. What a list's limit leaves out is counted too, unless the list says nothing of it.
      */
     private pill(): TemplateResult | typeof nothing {
-        const shown = (list: Shown) => (list.config.hide_more ? list.arranged : list.whole)?.groups ?? [];
+        const shown = (list: Shown) => (list.config.hide_more ? list.cut : list.whole)?.groups ?? [];
         const count = this.lists.reduce((sum, list) => {
             const timed = (list.config.group ?? "time") === "time" && !isTodoList(list.config);
             const late = (item: Placed) => item.tone === "warning" || item.tone === "highlight";
@@ -736,7 +762,25 @@ export class ListsCard extends LitElement {
         if (groups.length === 0) {
             return html`${adding}${adding === nothing ? html`<div class="empty">${this.emptyText(list)}</div>` : nothing}`;
         }
-        return html`${adding}${groups.map((group) => this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group)))}`;
+        // A list that shows what fits has no room for the headings of the groups left out whole, so one line at its end
+        // stands for them all and opens them. One that is only its first items has neither. They are drawn all the same,
+        // folded away, as their items' heights are what the next measuring goes by.
+        const out = (group: Group) => this.leftOut(list, group);
+        const rest = `${index} rest`;
+        const left = list.config.hide_more ? 0 : groups.filter(out).reduce((sum, group) => sum + group.items.length, 0);
+        return html`${adding}${groups.map((group) => {
+            const drawn = this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group));
+            return out(group) ? this.fold(this.expanded.has(rest), drawn) : drawn;
+        })}${this.more(rest, left, "line", index)}`;
+    }
+
+    /** Whether a group is left out whole, heading and all: on a list that shows what fits, or one that is only its first items. */
+    private leftOut(list: Shown, group: Group): boolean {
+        return (
+            (list.within !== undefined || Boolean(list.config.hide_more)) &&
+            group.items.length > 0 &&
+            group.items.every((item) => list.extra.has(item.key))
+        );
     }
 
     /** One of several lists: a group of its own, under its name. */
@@ -758,7 +802,7 @@ export class ListsCard extends LitElement {
      * What the list's limit leaves out of a group, as a button that opens it, and once opened shuts it again: at the end
      * of the group's heading, or a line of its own under a group without one.
      */
-    private more(key: string, left: number, where: "head" | "line"): TemplateResult | typeof nothing {
+    private more(key: string, left: number, where: "head" | "line", list: number): TemplateResult | typeof nothing {
         if (left === 0) {
             return nothing;
         }
@@ -771,7 +815,7 @@ export class ListsCard extends LitElement {
             this.expanded = expanded;
             this.slide();
         };
-        return html`<button class="more ${where}" aria-expanded=${open ? "true" : "false"} @click=${toggle}>
+        return html`<button class="more ${where}" data-list=${list} aria-expanded=${open ? "true" : "false"} @click=${toggle}>
             ${open ? this.text("common.less") : this.text("common.more", { n: left })}
         </button>`;
     }
@@ -780,8 +824,10 @@ export class ListsCard extends LitElement {
         const shown = this.lists[list];
         // An item the limit leaves out is folded away, and its group says how many there are, even when they are all it
         // has. A rule stands above each item that has one in sight before it.
-        const left = group.items.filter((item) => shown.extra.has(item.key)).length;
-        const opened = this.expanded.has(key);
+        // A group left out whole is opened by the line at the list's end, not by a count of its own.
+        const out = key !== `${list} list` && this.leftOut(shown, group);
+        const left = shown.config.hide_more || out ? 0 : group.items.filter((item) => shown.extra.has(item.key)).length;
+        const opened = this.expanded.has(key) || (out && this.expanded.has(`${list} rest`));
         let before = false;
         const items = html`<div class="items">
             ${repeat(
@@ -795,7 +841,7 @@ export class ListsCard extends LitElement {
                 },
             )}
         </div>`;
-        const more = this.more(key, left, group.name === undefined ? "line" : "head");
+        const more = this.more(key, left, group.name === undefined ? "line" : "head", list);
         if (group.name === undefined) {
             return html`<div class="grp">${items}${more}${rest}</div>`;
         }
@@ -904,7 +950,7 @@ export class ListsCard extends LitElement {
                           ${item.label ?? nothing}${item.label && extra ? " · " : nothing}${extra ? html`<span class="when">${extra}</span>` : nothing}
                       </div>`
                     : nothing;
-            return html`<div class=${classes}>
+            return html`<div class=${classes} data-key=${key}>
                 ${this.badge(item)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${this.icon(item, "ti-icon")}${item.title}</div>
@@ -915,7 +961,7 @@ export class ListsCard extends LitElement {
         }
 
         const folded = mode === "fold";
-        return html`<div class=${classes}>
+        return html`<div class=${classes} data-key=${key}>
             ${this.accent(item)}
             <div class="line">
                 <span class="ic">${tick === nothing ? this.icon(item) : tick}</span>
@@ -1359,7 +1405,7 @@ export class ListsCard extends LitElement {
                 this.narrow = !this.narrow;
                 return;
             }
-            if (!this.findCut()) {
+            if (!this.findCut() && !this.fit()) {
                 this.fillRows();
             }
         });
@@ -1386,6 +1432,86 @@ export class ListsCard extends LitElement {
         return true;
     }
 
+    /** All of the card's height but its lists. With no header the lists are centred, so their place says nothing. */
+    private restHeight(card: HTMLElement, list: HTMLElement): number {
+        const style = getComputedStyle(card);
+        const header = card.querySelector<HTMLElement>(":scope > .hd");
+        return (
+            px(style.paddingTop) +
+            px(style.borderTopWidth) +
+            (header ? header.getBoundingClientRect().height + px(getComputedStyle(list).marginTop) : 0) +
+            px(style.paddingBottom) +
+            px(style.borderBottomWidth)
+        );
+    }
+
+    /**
+     * Cuts the lists with `limit: fit` to the items that fit without scrolling: in the height the card is held to, or
+     * in the most its lists take while it follows its content. Each item's height is read from the page, those folded
+     * away too, so the counts are worked out at once, and a count that turns out not to fit is refused and worked out
+     * again. An opened group or text, an item being edited and a slide leave the counts as they are. True when a count changed,
+     * which draws the card again.
+     */
+    private fit(): boolean {
+        const fitting = this.lists.flatMap((list, index) => (list.within ? [index] : []));
+        const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
+        const list = card?.querySelector<HTMLElement>(":scope > .list");
+        const inner = list?.querySelector<HTMLElement>(":scope > .list-in");
+        const busy = this.sliding || this.expanded.size > 0 || this.opened.size > 0 || this.editing;
+        if (fitting.length === 0 || !card || !list || !inner || busy) {
+            return false;
+        }
+        const rest = this.restHeight(card, list);
+        const most = listHeight(this.config ?? {});
+        const held = this.heightStyle() !== "";
+        // Following its content on a sections view's rows, a full list also gets what the whole row leaves over.
+        const box = card.getBoundingClientRect();
+        const style = getComputedStyle(card);
+        // Held, the list has its own height and what the card has free around it: under it, and with no header, where
+        // the lists are centred, above it too.
+        const header = card.querySelector<HTMLElement>(":scope > .hd");
+        const top = header
+            ? header.getBoundingClientRect().bottom + px(getComputedStyle(list).marginTop)
+            : box.top + px(style.borderTopWidth) + px(style.paddingTop);
+        const at = list.getBoundingClientRect();
+        const free = box.bottom - px(style.borderBottomWidth) - px(style.paddingBottom) - at.bottom + (at.top - top);
+        const room = held ? list.clientHeight + free : this.layout === "grid" ? (filledHeights(rest, most + 1, most).list ?? most) : most;
+        // The height once the folds have slid, as a count that changed slides its items open or shut.
+        const content = (list.scrollHeight > list.clientHeight ? list.scrollHeight : list.getBoundingClientRect().height) + slideLeft(list);
+        if (room <= 0 || content <= 0) {
+            return false;
+        }
+        const heights = new Map<string, number>();
+        for (const item of inner.querySelectorAll<HTMLElement>(".item[data-key]")) {
+            heights.set(item.dataset.key!, item.getBoundingClientRect().height);
+        }
+        const totals = fitting.map((index) => this.lists[index].whole?.groups.reduce((sum, group) => sum + group.items.length, 0) ?? 0);
+        const items = (index: number, keys: string[]) => keys.reduce((sum, key) => sum + (heights.get(`${index} ${key}`) ?? 0), 0);
+        const now = fitting.map((index) => this.lists[index].cut?.groups.flatMap((group) => group.items.map((item) => item.key)) ?? []);
+        // The line that says how many were left out goes when nothing is.
+        const lines = fitting.map((index) =>
+            [...inner.querySelectorAll<HTMLElement>(`.more.line[data-list="${index}"]`)].reduce((sum, line) => sum + line.offsetHeight, 0),
+        );
+        const fixed = content - fitting.reduce((sum, index, at) => sum + items(index, now[at]), 0);
+        const tall = (at: number, count: number) =>
+            items(fitting[at], this.lists[fitting[at]].within!(count)) - (count >= totals[at] ? lines[at] : 0);
+        const seenWith = [Math.round(room), card.offsetWidth, ...fitting.map((index, at) => `${index}:${totals[at]}`)].join(" ");
+        if (seenWith !== this.refusedFor) {
+            this.refusedFor = seenWith;
+            this.refused.clear();
+        }
+        const counted = fitting.map((index) => this.fits.get(index));
+        if (content > room + 0.5 && counted.every((count) => count !== undefined) && this.refused.size < 50) {
+            this.refused.add(counted.join(" "));
+        }
+        const counts = fitCounts(totals, room - fixed + 0.5, tall, (of) => this.refused.has(of.join(" ")));
+        if (fitting.every((index, at) => this.fits.get(index) === counts[at])) {
+            return false;
+        }
+        this.fits = new Map(fitting.map((index, at) => [index, counts[at]]));
+        return true;
+    }
+
     /**
      * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
      * that leaves over goes to a list that scrolls, and otherwise is under the lists, or on a card with no header above
@@ -1402,15 +1528,7 @@ export class ListsCard extends LitElement {
             list.style.removeProperty("max-height");
             return;
         }
-        const style = getComputedStyle(card);
-        const header = card.querySelector<HTMLElement>(":scope > .hd");
-        // All of the card but its lists. With no header the lists are centred, so their place says nothing.
-        const rest =
-            px(style.paddingTop) +
-            px(style.borderTopWidth) +
-            (header ? header.getBoundingClientRect().height + px(getComputedStyle(list).marginTop) : 0) +
-            px(style.paddingBottom) +
-            px(style.borderBottomWidth);
+        const rest = this.restHeight(card, list);
         // A scroll height is a whole number, so a list that shows all of its content is measured by its box.
         const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : list.getBoundingClientRect().height) + slideLeft(list);
         const fill = filledHeights(rest, tall, listHeight(this.config ?? {}));
@@ -1441,6 +1559,7 @@ export class ListsCard extends LitElement {
             !icons && "no-icons",
             this.titleButtonsPx && "rows-buttons",
             !this.hasHeader() && "no-header",
+            this.lists.some((list, index) => list.within && !this.fits.has(index)) && "fitting",
         ]
             .filter(Boolean)
             .join(" ");
@@ -1553,6 +1672,17 @@ export class ListsCard extends LitElement {
                  */
                 .list-in {
                     margin-bottom: -10px;
+                }
+
+                /* A fold shut at the lists' end takes the margin above it as the last part would, so it adds no height. */
+                .list-in > .fold:last-child:not(.open) {
+                    margin-top: -10px;
+                    margin-bottom: 10px;
+                }
+
+                /* A list that shows what fits is out of sight until it has been measured. */
+                .fitting > .list {
+                    visibility: hidden;
                 }
 
                 .list-in > :not(.fold),
@@ -2118,6 +2248,11 @@ export class ListsCard extends LitElement {
                 }
 
                 /* The timeline: a date badge before each item. */
+                /* A badge starts 6 px down its item, so the group's name gives 2 px of the room under it up. */
+                .grp:has(.item.timeline) > .gh {
+                    padding-bottom: 4px;
+                }
+
                 .item.timeline {
                     display: flex;
                     align-items: flex-start;
@@ -2167,7 +2302,7 @@ export class ListsCard extends LitElement {
                     /* Whole pixels, as its lines alone come to a fraction less, and the items beside a title alone would end a fraction short. */
                     min-height: 36px;
                     box-sizing: border-box;
-                    margin: 7px 0;
+                    margin: 6px 0;
                     text-align: center;
                     border-radius: 6px;
                     padding: 4px 0 3px;
@@ -2210,8 +2345,8 @@ export class ListsCard extends LitElement {
                 }
 
                 /*
-                 * The title and the line under it stand centred against a badge of two lines, 36 px tall from 7 px down,
-                 * so an item of one or two lines is 50 px tall, whatever its second line is, and the badges stand at
+                 * The title and the line under it stand centred against a badge of two lines, 36 px tall from 6 px down,
+                 * so an item of one or two lines is 48 px tall, whatever its second line is, and the badges stand at
                  * even gaps. Anything more flows on below them. A title alone is centred against the badge by itself,
                  * as is a title with its text folded away. A description's line is 2 px taller than a time's, so the
                  * pair starts a pixel higher.
@@ -2219,17 +2354,17 @@ export class ListsCard extends LitElement {
                 .body {
                     flex: 1 1 auto;
                     min-width: 0;
-                    padding: 7px 0;
+                    padding: 6px 0;
                 }
 
                 .timeline .body:has(> .ti:only-child),
                 .timeline .body:has(> .ti + .fold:not(.open):last-child) {
-                    padding-top: 15px;
+                    padding-top: 14px;
                 }
 
                 .timeline .body:has(> .ti + .tx) {
-                    padding-top: 6px;
-                    padding-bottom: 6px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
                 }
 
                 .timeline .ti {
@@ -2243,7 +2378,7 @@ export class ListsCard extends LitElement {
                 }
 
                 .timeline .act {
-                    margin-top: 13px;
+                    margin-top: 12px;
                 }
 
                 .timeline .lb .when {

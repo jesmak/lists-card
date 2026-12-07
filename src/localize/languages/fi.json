@@ -2,7 +2,7 @@
     "common": {
         "name": "Listakortti",
         "description": "Mikä tahansa listaentiteetti, kuten tehtävät, tapahtumat tai tiedotteet, ryhmiteltynä ajan tai avaimen mukaan",
-        "invalid_configuration": "Virheelliset asetukset. Jokainen lista kohdassa lists tarvitsee entiteetin (entity), ja muita entiteettejä (entities) voi olla vain kalenterilistassa. Ryhmittelyn (group) on oltava time, key, month tai none, rajan (limit) kokonaisluku, järjestyksen (order) lista arvoista before, now, after ja done, ja sävyn (tone) plain, warning, highlight tai dimmed.",
+        "invalid_configuration": "Virheelliset asetukset. Jokainen lista kohdassa lists tarvitsee entiteetin (entity), ja muita entiteettejä (entities) voi olla vain kalenterilistassa. Ryhmittelyn (group) on oltava time, key, month tai none, rajan (limit) kokonaisluku tai fit, järjestyksen (order) lista arvoista before, now, after ja done, ja sävyn (tone) plain, warning, highlight tai dimmed.",
         "invalid_layout": "Virheellinen asettelu. Asettelun (layout) on oltava rows tai timeline.",
         "invalid_text": "Virheellinen tekstin tapa. Tekstin (text) on oltava full, clamp tai fold.",
         "invalid_headings": "Virheelliset otsikot. Otsikoiden (headings) on oltava plain tai fold.",
@@ -108,6 +108,8 @@
         "days_ahead_helper": "Kuinka monen päivän päähän tulevat rivit näytetään. Jos kenttä on tyhjä, päivärajausta ei käytetä.",
         "days_ahead_calendar_helper": "Kuinka monen päivän päähän tapahtumat haetaan (enint. 365). Jos kenttä on tyhjä, tapahtumat haetaan vuoden päähän.",
         "group_none": "Ei ryhmiä, yksi lista",
+        "limit_fit": "Niin monta riviä kuin mahtuu",
+        "limit_fit_helper": "Listassa näytetään ne rivit, jotka mahtuvat ilman vieritystä",
         "limit": "Rivejä enintään",
         "limit_helper": "Näytettävien rivien enimmäismäärä, korkeintaan 100. Jos rivejä on enemmän kuin voidaan näyttää, kortti kertoo montako rajattiin pois.",
         "past_limit": "Menneitä enintään",

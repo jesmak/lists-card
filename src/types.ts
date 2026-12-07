@@ -75,8 +75,11 @@ export interface ListConfig {
     name?: string;
     fields?: FieldMap;
     group?: Grouping;
-    /** The most items shown. The card says how many were left out, unless `hide_more` is set. */
-    limit?: number;
+    /**
+     * The most items shown, or `fit` for as many as fit without scrolling. The card says how many were left out, unless
+     * `hide_more` is set.
+     */
+    limit?: number | "fit";
     /** No row saying how many the limit left out, so the list is only its first items. */
     hide_more?: boolean;
     /** The most items that are over shown, the latest of them, within the limit. 0 shows none. Unset, the limit alone decides. */

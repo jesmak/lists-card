@@ -718,7 +718,7 @@ var en_default = {
   common: {
     name: "Lists card",
     description: "Any list an entity holds, such as tasks, events or notices, grouped by time or by a key",
-    invalid_configuration: "Invalid configuration. Each entry under lists needs an entity, more entities (entities) are for a calendar's list only, group must be time, key, month or none, limit a whole number, order a list of before, now, after and done, and a tone plain, warning, highlight or dimmed.",
+    invalid_configuration: "Invalid configuration. Each entry under lists needs an entity, more entities (entities) are for a calendar's list only, group must be time, key, month or none, limit a whole number or fit, order a list of before, now, after and done, and a tone plain, warning, highlight or dimmed.",
     invalid_layout: "Invalid layout. Layout must be rows or timeline.",
     invalid_text: "Invalid text mode. Text must be full, clamp or fold.",
     invalid_headings: "Invalid headings. Headings must be plain or fold.",
@@ -824,6 +824,8 @@ var en_default = {
     days_ahead_helper: "How many days ahead items to come are shown. If the field is empty, no day limit is used.",
     days_ahead_calendar_helper: "How many days ahead the events are fetched (max. 365). If the field is empty, the events are fetched a year ahead.",
     group_none: "None, one list",
+    limit_fit: "As many items as fit",
+    limit_fit_helper: "The list shows the items that fit without scrolling",
     limit: "Most items shown",
     limit_helper: "The most items shown, 100 at most. If there are more items than can be shown, the card says how many were left out.",
     past_limit: "Most past items",
@@ -858,7 +860,7 @@ var fi_default = {
   common: {
     name: "Listakortti",
     description: "Mik\xE4 tahansa listaentiteetti, kuten teht\xE4v\xE4t, tapahtumat tai tiedotteet, ryhmiteltyn\xE4 ajan tai avaimen mukaan",
-    invalid_configuration: "Virheelliset asetukset. Jokainen lista kohdassa lists tarvitsee entiteetin (entity), ja muita entiteettej\xE4 (entities) voi olla vain kalenterilistassa. Ryhmittelyn (group) on oltava time, key, month tai none, rajan (limit) kokonaisluku, j\xE4rjestyksen (order) lista arvoista before, now, after ja done, ja s\xE4vyn (tone) plain, warning, highlight tai dimmed.",
+    invalid_configuration: "Virheelliset asetukset. Jokainen lista kohdassa lists tarvitsee entiteetin (entity), ja muita entiteettej\xE4 (entities) voi olla vain kalenterilistassa. Ryhmittelyn (group) on oltava time, key, month tai none, rajan (limit) kokonaisluku tai fit, j\xE4rjestyksen (order) lista arvoista before, now, after ja done, ja s\xE4vyn (tone) plain, warning, highlight tai dimmed.",
     invalid_layout: "Virheellinen asettelu. Asettelun (layout) on oltava rows tai timeline.",
     invalid_text: "Virheellinen tekstin tapa. Tekstin (text) on oltava full, clamp tai fold.",
     invalid_headings: "Virheelliset otsikot. Otsikoiden (headings) on oltava plain tai fold.",
@@ -964,6 +966,8 @@ var fi_default = {
     days_ahead_helper: "Kuinka monen p\xE4iv\xE4n p\xE4\xE4h\xE4n tulevat rivit n\xE4ytet\xE4\xE4n. Jos kentt\xE4 on tyhj\xE4, p\xE4iv\xE4rajausta ei k\xE4ytet\xE4.",
     days_ahead_calendar_helper: "Kuinka monen p\xE4iv\xE4n p\xE4\xE4h\xE4n tapahtumat haetaan (enint. 365). Jos kentt\xE4 on tyhj\xE4, tapahtumat haetaan vuoden p\xE4\xE4h\xE4n.",
     group_none: "Ei ryhmi\xE4, yksi lista",
+    limit_fit: "Niin monta rivi\xE4 kuin mahtuu",
+    limit_fit_helper: "Listassa n\xE4ytet\xE4\xE4n ne rivit, jotka mahtuvat ilman vierityst\xE4",
     limit: "Rivej\xE4 enint\xE4\xE4n",
     limit_helper: "N\xE4ytett\xE4vien rivien enimm\xE4ism\xE4\xE4r\xE4, korkeintaan 100. Jos rivej\xE4 on enemm\xE4n kuin voidaan n\xE4ytt\xE4\xE4, kortti kertoo montako rajattiin pois.",
     past_limit: "Menneit\xE4 enint\xE4\xE4n",
@@ -1236,7 +1240,7 @@ function calendarItems(events, entity) {
   });
 }
 function limited(placed, list) {
-  const total = list.limit ? Math.min(list.limit, MAX_ITEMS) : MAX_ITEMS;
+  const total = typeof list.limit === "number" && list.limit ? Math.min(list.limit, MAX_ITEMS) : MAX_ITEMS;
   if (list.past_limit == null) {
     return placed.slice(0, total);
   }
@@ -1245,6 +1249,21 @@ function limited(placed, list) {
   const others = placed.filter((entry) => entry.item.bucket !== "before").slice(0, total - past.length);
   const kept = /* @__PURE__ */ new Set([...past, ...others]);
   return placed.filter((entry) => kept.has(entry));
+}
+function fitCounts(totals, room, tall, refused = () => false) {
+  const counts = totals.map((total) => Math.min(1, total));
+  const height = (of) => of.reduce((sum, count, list) => sum + tall(list, count), 0);
+  for (let grew = true; grew; ) {
+    grew = false;
+    totals.forEach((total, list) => {
+      const next = counts.map((count, index) => index === list ? count + 1 : count);
+      if (counts[list] < total && height(next) <= room && !refused(next)) {
+        counts[list] += 1;
+        grew = true;
+      }
+    });
+  }
+  return counts;
 }
 function zoneDay(time, timeZone) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(time);
@@ -1271,7 +1290,7 @@ function validList(list) {
   const config = list;
   const bucket = (value) => {
     const b3 = value;
-    return b3 == null || typeof b3 === "object" && (b3.tone == null || TONES.includes(b3.tone)) && (b3.days == null || count(b3.days)) && (b3.farthest_first == null || typeof b3.farthest_first === "boolean");
+    return b3 == null || typeof b3 === "object" && textOrUnset(b3.name) && (b3.tone == null || TONES.includes(b3.tone)) && (b3.days == null || count(b3.days)) && (b3.farthest_first == null || typeof b3.farthest_first === "boolean");
   };
   const count = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
   const textOrUnset = (value) => value == null || typeof value === "string";
@@ -1280,7 +1299,8 @@ function validList(list) {
     const entity = typeof entry === "object" && entry !== null ? entry.entity : entry;
     const color = typeof entry === "object" && entry !== null ? entry.color : void 0;
     return typeof entity === "string" && entity.startsWith("calendar.") && textOrUnset(color);
-  }) && config.entity.startsWith("calendar.") && !config.attribute) && textOrUnset(config.attribute) && textOrUnset(config.path) && textOrUnset(config.name) && textOrUnset(config.empty) && (config.fields == null || typeof config.fields === "object" && Object.values(config.fields).every(textOrUnset)) && (config.group == null || GROUPINGS.includes(config.group)) && (config.limit == null || count(config.limit)) && (config.past_limit == null || count(config.past_limit)) && (config.hide_more == null || typeof config.hide_more === "boolean") && (config.order == null || Array.isArray(config.order) && config.order.every((b3) => BUCKETS.includes(b3))) && bucket(config.before) && bucket(config.now) && bucket(config.after) && bucket(config.done);
+  }) && config.entity.startsWith("calendar.") && !config.attribute) && textOrUnset(config.attribute) && textOrUnset(config.path) && textOrUnset(config.name) && textOrUnset(config.empty) && (config.fields == null || typeof config.fields === "object" && Object.values(config.fields).every(textOrUnset)) && (config.group == null || GROUPINGS.includes(config.group)) && // 0 is 1.0's way of saying all.
+  (config.limit == null || config.limit === "fit" || count(config.limit) && config.limit <= MAX_ITEMS) && (config.past_limit == null || count(config.past_limit)) && (config.hide_more == null || typeof config.hide_more === "boolean") && (config.order == null || Array.isArray(config.order) && config.order.every((b3) => BUCKETS.includes(b3))) && bucket(config.before) && bucket(config.now) && bucket(config.after) && bucket(config.done);
 }
 function arrange(items, list, now, names, {
   timeZone,
@@ -1445,7 +1465,7 @@ function notListAttributes(attributes) {
   };
   return Object.entries(attributes ?? {}).filter(([, value]) => !holdsList(value)).map(([name]) => name);
 }
-function listSchema(kind, text2, hiddenAttributes = []) {
+function listSchema(kind, text2, hiddenAttributes = [], fit = false) {
   const bucket = (name) => ({
     name,
     selector: {
@@ -1518,7 +1538,9 @@ function listSchema(kind, text2, hiddenAttributes = []) {
     { name: "group", required: true, selector: { select: select("group", groupings, text2) } },
     { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
     { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
-    { name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } },
+    { name: "limit_fit", selector: { boolean: {} } },
+    // A list that shows what fits has no number to set.
+    ...fit ? [] : [{ name: "limit", selector: { number: { min: 1, max: MAX_ITEMS, step: 1, mode: "box" } } }],
     { name: "past_limit", selector: { number: { min: 0, max: MAX_ITEMS, step: 1, mode: "box" } } },
     { name: "hide_more", selector: { boolean: {} } },
     {
@@ -1556,13 +1578,16 @@ function listFormData(list) {
     before: withoutDays("before"),
     after: withoutDays("after"),
     days_back: list.before?.days,
-    days_ahead: list.after?.days
+    days_ahead: list.after?.days,
+    limit: list.limit === "fit" ? void 0 : list.limit,
+    limit_fit: list.limit === "fit"
   };
 }
 function listFromForm(value) {
   const {
     days_back: back,
     days_ahead: ahead,
+    limit_fit: fit,
     ...list
   } = value;
   const reach = (bucket, days) => {
@@ -1570,7 +1595,7 @@ function listFromForm(value) {
     delete rest.days;
     return days == null ? rest : { ...rest, days };
   };
-  return { ...list, before: reach("before", back), after: reach("after", ahead) };
+  return { ...list, ...fit ? { limit: "fit" } : {}, before: reach("before", back), after: reach("after", ahead) };
 }
 function formData(config) {
   const set = Object.fromEntries(Object.entries(config).filter(([name, value]) => value != null && name !== "lists"));
@@ -1749,7 +1774,8 @@ var ListsCardEditor = class extends i4 {
         listKind(list),
         text2,
         // The list's own attribute stays on offer even when it holds nothing at the moment.
-        notListAttributes(this.hass?.states[list.entity]?.attributes).filter((name2) => name2 !== list.attribute)
+        notListAttributes(this.hass?.states[list.entity]?.attributes).filter((name2) => name2 !== list.attribute),
+        list.limit === "fit"
       ),
       changed,
       listKind(list)
@@ -2202,6 +2228,10 @@ var ListsCard = class extends i4 {
     this.ticking = /* @__PURE__ */ new Map();
     this.asking = /* @__PURE__ */ new Set();
     this.expanded = /* @__PURE__ */ new Set();
+    this.fits = /* @__PURE__ */ new Map();
+    /** The counts seen not to fit, and the room, width and items they were seen with. */
+    this.refused = /* @__PURE__ */ new Set();
+    this.refusedFor = "";
     this.focusEditor = false;
     this.subscriptions = /* @__PURE__ */ new Map();
     this.tickTimers = /* @__PURE__ */ new Map();
@@ -2292,6 +2322,14 @@ var ListsCard = class extends i4 {
     if (config.editing != null && !EDITING.includes(config.editing)) {
       throw invalid("invalid_editing");
     }
+    const typed = (value, type) => value == null || typeof value === type;
+    if (!typed(config.title, "string") || !typed(config.icon, "string") || !typed(config.hide_scrollbar, "boolean")) {
+      throw invalid("invalid_configuration");
+    }
+    this.fits = /* @__PURE__ */ new Map();
+    this.refused.clear();
+    this.refusedFor = "";
+    this.expanded = /* @__PURE__ */ new Set();
     this.config = config;
   }
   getCardSize() {
@@ -2429,7 +2467,7 @@ var ListsCard = class extends i4 {
     this.watchSources();
     const names = Object.fromEntries(BUCKETS.map((bucket) => [bucket, this.text(`common.bucket_${bucket}`)]));
     const whole = this.config.lists.length > 1;
-    this.lists = this.config.lists.map((config) => {
+    this.lists = this.config.lists.map((config, index) => {
       const entity = this.hass?.states[config.entity];
       const name = config.name || entity && this.hass?.formatEntityName?.(entity, [{ type: "device" }, { type: "entity" }]) || entity?.attributes.friendly_name || config.entity;
       const { items, loading } = isTodoList(config) ? {
@@ -2438,16 +2476,19 @@ var ListsCard = class extends i4 {
       } : isCalendarList(config) ? this.calendarItems(config) : { items: readItems(entity, config), loading: false };
       const colored = items && !isCalendarList(config) && config.color ? items.map((item) => ({ ...item, color: config.color })) : items;
       const arrangeBy = (list) => colored && arrange(colored, list, Date.now(), names, { timeZone: this.timeZone(), whole, monthName: this.monthName });
-      const limited2 = arrangeBy(config);
+      const fit = config.limit === "fit";
+      const limited2 = arrangeBy(fit ? { ...config, limit: this.fits.get(index) } : config);
       const cut = limited2?.hidden ?? 0;
-      const folded = cut > 0 && !config.hide_more;
+      const folded = cut > 0 && (!config.hide_more || fit);
       const unlimited = cut > 0 ? arrangeBy({ ...config, limit: 0, past_limit: void 0 }) : limited2;
       const arranged = folded ? unlimited : limited2;
       const within = new Set(limited2?.groups.flatMap((group) => group.items.map((item) => item.key)));
       const extra = new Set(
         folded ? arranged?.groups.flatMap((group) => group.items.map((item) => item.key)).filter((key) => !within.has(key)) : []
       );
-      return { config, name, arranged, whole: unlimited, loading, extra };
+      const keys = (of) => of ? of.groups.flatMap((group) => group.items.map((item) => item.key)) : [];
+      const fitted = fit && colored ? (limit) => keys(arrangeBy({ ...config, limit })) : void 0;
+      return { config, name, arranged, whole: unlimited, loading, extra, cut: limited2 || void 0, within: fitted };
     });
   }
   /**
@@ -2684,7 +2725,7 @@ var ListsCard = class extends i4 {
    * off. What a list's limit leaves out is counted too, unless the list says nothing of it.
    */
   pill() {
-    const shown = (list) => (list.config.hide_more ? list.arranged : list.whole)?.groups ?? [];
+    const shown = (list) => (list.config.hide_more ? list.cut : list.whole)?.groups ?? [];
     const count = this.lists.reduce((sum, list) => {
       const timed = (list.config.group ?? "time") === "time" && !isTodoList(list.config);
       const late = (item) => item.tone === "warning" || item.tone === "highlight";
@@ -2718,7 +2759,17 @@ var ListsCard = class extends i4 {
     if (groups.length === 0) {
       return b2`${adding}${adding === A ? b2`<div class="empty">${this.emptyText(list)}</div>` : A}`;
     }
-    return b2`${adding}${groups.map((group) => this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group)))}`;
+    const out = (group) => this.leftOut(list, group);
+    const rest = `${index} rest`;
+    const left = list.config.hide_more ? 0 : groups.filter(out).reduce((sum, group) => sum + group.items.length, 0);
+    return b2`${adding}${groups.map((group) => {
+      const drawn = this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group));
+      return out(group) ? this.fold(this.expanded.has(rest), drawn) : drawn;
+    })}${this.more(rest, left, "line", index)}`;
+  }
+  /** Whether a group is left out whole, heading and all: on a list that shows what fits, or one that is only its first items. */
+  leftOut(list, group) {
+    return (list.within !== void 0 || Boolean(list.config.hide_more)) && group.items.length > 0 && group.items.every((item) => list.extra.has(item.key));
   }
   /** One of several lists: a group of its own, under its name. */
   listAsGroup(list, index) {
@@ -2737,7 +2788,7 @@ var ListsCard = class extends i4 {
    * What the list's limit leaves out of a group, as a button that opens it, and once opened shuts it again: at the end
    * of the group's heading, or a line of its own under a group without one.
    */
-  more(key, left, where) {
+  more(key, left, where, list) {
     if (left === 0) {
       return A;
     }
@@ -2750,14 +2801,15 @@ var ListsCard = class extends i4 {
       this.expanded = expanded;
       this.slide();
     };
-    return b2`<button class="more ${where}" aria-expanded=${open ? "true" : "false"} @click=${toggle}>
+    return b2`<button class="more ${where}" data-list=${list} aria-expanded=${open ? "true" : "false"} @click=${toggle}>
             ${open ? this.text("common.less") : this.text("common.more", { n: left })}
         </button>`;
   }
   group(group, key, list, rest) {
     const shown = this.lists[list];
-    const left = group.items.filter((item) => shown.extra.has(item.key)).length;
-    const opened = this.expanded.has(key);
+    const out = key !== `${list} list` && this.leftOut(shown, group);
+    const left = shown.config.hide_more || out ? 0 : group.items.filter((item) => shown.extra.has(item.key)).length;
+    const opened = this.expanded.has(key) || out && this.expanded.has(`${list} rest`);
     let before = false;
     const items = b2`<div class="items">
             ${c4(
@@ -2771,7 +2823,7 @@ var ListsCard = class extends i4 {
       }
     )}
         </div>`;
-    const more = this.more(key, left, group.name === void 0 ? "line" : "head");
+    const more = this.more(key, left, group.name === void 0 ? "line" : "head", list);
     if (group.name === void 0) {
       return b2`<div class="grp">${items}${more}${rest}</div>`;
     }
@@ -2851,7 +2903,7 @@ var ListsCard = class extends i4 {
       const line = item.label || extra ? b2`<div class="lb" title=${[item.label, extra].filter(Boolean).join(" \xB7 ")}>
                           ${item.label ?? A}${item.label && extra ? " \xB7 " : A}${extra ? b2`<span class="when">${extra}</span>` : A}
                       </div>` : A;
-      return b2`<div class=${classes}>
+      return b2`<div class=${classes} data-key=${key}>
                 ${this.badge(item)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${this.icon(item, "ti-icon")}${item.title}</div>
@@ -2861,7 +2913,7 @@ var ListsCard = class extends i4 {
             </div>`;
     }
     const folded = mode === "fold";
-    return b2`<div class=${classes}>
+    return b2`<div class=${classes} data-key=${key}>
             ${this.accent(item)}
             <div class="line">
                 <span class="ic">${tick === A ? this.icon(item) : tick}</span>
@@ -3219,7 +3271,7 @@ var ListsCard = class extends i4 {
         this.narrow = !this.narrow;
         return;
       }
-      if (!this.findCut()) {
+      if (!this.findCut() && !this.fit()) {
         this.fillRows();
       }
     });
@@ -3243,6 +3295,70 @@ var ListsCard = class extends i4 {
     this.cut = cut;
     return true;
   }
+  /** All of the card's height but its lists. With no header the lists are centred, so their place says nothing. */
+  restHeight(card, list) {
+    const style = getComputedStyle(card);
+    const header = card.querySelector(":scope > .hd");
+    return px(style.paddingTop) + px(style.borderTopWidth) + (header ? header.getBoundingClientRect().height + px(getComputedStyle(list).marginTop) : 0) + px(style.paddingBottom) + px(style.borderBottomWidth);
+  }
+  /**
+   * Cuts the lists with `limit: fit` to the items that fit without scrolling: in the height the card is held to, or
+   * in the most its lists take while it follows its content. Each item's height is read from the page, those folded
+   * away too, so the counts are worked out at once, and a count that turns out not to fit is refused and worked out
+   * again. An opened group or text, an item being edited and a slide leave the counts as they are. True when a count changed,
+   * which draws the card again.
+   */
+  fit() {
+    const fitting = this.lists.flatMap((list2, index) => list2.within ? [index] : []);
+    const card = this.renderRoot.querySelector("ha-card");
+    const list = card?.querySelector(":scope > .list");
+    const inner = list?.querySelector(":scope > .list-in");
+    const busy = this.sliding || this.expanded.size > 0 || this.opened.size > 0 || this.editing;
+    if (fitting.length === 0 || !card || !list || !inner || busy) {
+      return false;
+    }
+    const rest = this.restHeight(card, list);
+    const most = listHeight(this.config ?? {});
+    const held = this.heightStyle() !== "";
+    const box = card.getBoundingClientRect();
+    const style = getComputedStyle(card);
+    const header = card.querySelector(":scope > .hd");
+    const top = header ? header.getBoundingClientRect().bottom + px(getComputedStyle(list).marginTop) : box.top + px(style.borderTopWidth) + px(style.paddingTop);
+    const at = list.getBoundingClientRect();
+    const free = box.bottom - px(style.borderBottomWidth) - px(style.paddingBottom) - at.bottom + (at.top - top);
+    const room = held ? list.clientHeight + free : this.layout === "grid" ? filledHeights(rest, most + 1, most).list ?? most : most;
+    const content = (list.scrollHeight > list.clientHeight ? list.scrollHeight : list.getBoundingClientRect().height) + slideLeft(list);
+    if (room <= 0 || content <= 0) {
+      return false;
+    }
+    const heights = /* @__PURE__ */ new Map();
+    for (const item of inner.querySelectorAll(".item[data-key]")) {
+      heights.set(item.dataset.key, item.getBoundingClientRect().height);
+    }
+    const totals = fitting.map((index) => this.lists[index].whole?.groups.reduce((sum, group) => sum + group.items.length, 0) ?? 0);
+    const items = (index, keys) => keys.reduce((sum, key) => sum + (heights.get(`${index} ${key}`) ?? 0), 0);
+    const now = fitting.map((index) => this.lists[index].cut?.groups.flatMap((group) => group.items.map((item) => item.key)) ?? []);
+    const lines = fitting.map(
+      (index) => [...inner.querySelectorAll(`.more.line[data-list="${index}"]`)].reduce((sum, line) => sum + line.offsetHeight, 0)
+    );
+    const fixed = content - fitting.reduce((sum, index, at2) => sum + items(index, now[at2]), 0);
+    const tall = (at2, count) => items(fitting[at2], this.lists[fitting[at2]].within(count)) - (count >= totals[at2] ? lines[at2] : 0);
+    const seenWith = [Math.round(room), card.offsetWidth, ...fitting.map((index, at2) => `${index}:${totals[at2]}`)].join(" ");
+    if (seenWith !== this.refusedFor) {
+      this.refusedFor = seenWith;
+      this.refused.clear();
+    }
+    const counted = fitting.map((index) => this.fits.get(index));
+    if (content > room + 0.5 && counted.every((count) => count !== void 0) && this.refused.size < 50) {
+      this.refused.add(counted.join(" "));
+    }
+    const counts = fitCounts(totals, room - fixed + 0.5, tall, (of) => this.refused.has(of.join(" ")));
+    if (fitting.every((index, at2) => this.fits.get(index) === counts[at2])) {
+      return false;
+    }
+    this.fits = new Map(fitting.map((index, at2) => [index, counts[at2]]));
+    return true;
+  }
   /**
    * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
    * that leaves over goes to a list that scrolls, and otherwise is under the lists, or on a card with no header above
@@ -3259,9 +3375,7 @@ var ListsCard = class extends i4 {
       list.style.removeProperty("max-height");
       return;
     }
-    const style = getComputedStyle(card);
-    const header = card.querySelector(":scope > .hd");
-    const rest = px(style.paddingTop) + px(style.borderTopWidth) + (header ? header.getBoundingClientRect().height + px(getComputedStyle(list).marginTop) : 0) + px(style.paddingBottom) + px(style.borderBottomWidth);
+    const rest = this.restHeight(card, list);
     const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : list.getBoundingClientRect().height) + slideLeft(list);
     const fill = filledHeights(rest, tall, listHeight(this.config ?? {}));
     card.style.minHeight = `${fill.card}px`;
@@ -3287,7 +3401,8 @@ var ListsCard = class extends i4 {
       this.narrow && "narrow",
       !icons && "no-icons",
       this.titleButtonsPx && "rows-buttons",
-      !this.hasHeader() && "no-header"
+      !this.hasHeader() && "no-header",
+      this.lists.some((list, index) => list.within && !this.fits.has(index)) && "fitting"
     ].filter(Boolean).join(" ");
   }
   text(key, values = {}) {
@@ -3395,6 +3510,17 @@ var ListsCard = class extends i4 {
                  */
                 .list-in {
                     margin-bottom: -10px;
+                }
+
+                /* A fold shut at the lists' end takes the margin above it as the last part would, so it adds no height. */
+                .list-in > .fold:last-child:not(.open) {
+                    margin-top: -10px;
+                    margin-bottom: 10px;
+                }
+
+                /* A list that shows what fits is out of sight until it has been measured. */
+                .fitting > .list {
+                    visibility: hidden;
                 }
 
                 .list-in > :not(.fold),
@@ -3960,6 +4086,11 @@ var ListsCard = class extends i4 {
                 }
 
                 /* The timeline: a date badge before each item. */
+                /* A badge starts 6 px down its item, so the group's name gives 2 px of the room under it up. */
+                .grp:has(.item.timeline) > .gh {
+                    padding-bottom: 4px;
+                }
+
                 .item.timeline {
                     display: flex;
                     align-items: flex-start;
@@ -4009,7 +4140,7 @@ var ListsCard = class extends i4 {
                     /* Whole pixels, as its lines alone come to a fraction less, and the items beside a title alone would end a fraction short. */
                     min-height: 36px;
                     box-sizing: border-box;
-                    margin: 7px 0;
+                    margin: 6px 0;
                     text-align: center;
                     border-radius: 6px;
                     padding: 4px 0 3px;
@@ -4052,8 +4183,8 @@ var ListsCard = class extends i4 {
                 }
 
                 /*
-                 * The title and the line under it stand centred against a badge of two lines, 36 px tall from 7 px down,
-                 * so an item of one or two lines is 50 px tall, whatever its second line is, and the badges stand at
+                 * The title and the line under it stand centred against a badge of two lines, 36 px tall from 6 px down,
+                 * so an item of one or two lines is 48 px tall, whatever its second line is, and the badges stand at
                  * even gaps. Anything more flows on below them. A title alone is centred against the badge by itself,
                  * as is a title with its text folded away. A description's line is 2 px taller than a time's, so the
                  * pair starts a pixel higher.
@@ -4061,17 +4192,17 @@ var ListsCard = class extends i4 {
                 .body {
                     flex: 1 1 auto;
                     min-width: 0;
-                    padding: 7px 0;
+                    padding: 6px 0;
                 }
 
                 .timeline .body:has(> .ti:only-child),
                 .timeline .body:has(> .ti + .fold:not(.open):last-child) {
-                    padding-top: 15px;
+                    padding-top: 14px;
                 }
 
                 .timeline .body:has(> .ti + .tx) {
-                    padding-top: 6px;
-                    padding-bottom: 6px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
                 }
 
                 .timeline .ti {
@@ -4085,7 +4216,7 @@ var ListsCard = class extends i4 {
                 }
 
                 .timeline .act {
-                    margin-top: 13px;
+                    margin-top: 12px;
                 }
 
                 .timeline .lb .when {
@@ -4221,6 +4352,9 @@ __decorateClass([
 __decorateClass([
   r5()
 ], ListsCard.prototype, "expanded", 2);
+__decorateClass([
+  r5()
+], ListsCard.prototype, "fits", 2);
 if (!customElements.get("lists-card")) {
   customElements.define("lists-card", ListsCard);
   console.info(
