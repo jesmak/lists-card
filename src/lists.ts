@@ -365,6 +365,17 @@ export function bucketOf(item: Item, today: number, timeZone?: string): Bucket {
     return days[1] < today ? "before" : days[0] > today ? "after" : "now";
 }
 
+/**
+ * A time group's heading: its own name, none for a name of only spaces or an empty one in YAML, and the card's own when
+ * it has none. A space is how the editor leaves a group without one, as clearing the field brings the default back.
+ */
+export function timeGroupName(own: string | undefined, fallback: string | undefined): string | undefined {
+    if (typeof own !== "string") {
+        return fallback;
+    }
+    return own.trim() ? own : undefined;
+}
+
 export function validList(list: unknown): list is ListConfig {
     const config = list as ListConfig | null;
     const bucket = (value: unknown) => {
@@ -478,11 +489,12 @@ export function arrange(
             if (!group) {
                 const name =
                     grouping === "time"
-                        ? list[item.bucket]?.name || names[item.bucket]
+                        ? timeGroupName(list[item.bucket]?.name, names[item.bucket])
                         : grouping === "month"
                           ? month && monthName(month.getUTCFullYear(), month.getUTCMonth())
                           : item.group;
-                group = { key, name, tone: grouping === "time" ? item.tone : "plain", items: [] };
+                const untitled = grouping === "time" && name === undefined && typeof list[item.bucket]?.name === "string";
+                group = { key, name, ...(untitled ? { untitled } : {}), tone: grouping === "time" ? item.tone : "plain", items: [] };
                 groups.push(group);
             }
             group.items.push(item);

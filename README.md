@@ -102,7 +102,7 @@ into the item, such as `attributes.title`.
 
 | Name             | Type    | Description                                                                                                                        | Default                      |
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `name`           | string  | The group's heading                                                                                                                | Earlier, Now, Coming, Ticked |
+| `name`           | string  | The group's heading. Set to a space, or empty (`""`) in YAML, the group has none and keeps its panel                               | Earlier, Now, Coming, Ticked |
 | `tone`           | string  | How the group's items are set off. `plain`, `warning`, `highlight` or `dimmed`                                                     | `plain`, for `done` `dimmed` |
 | `days`           | number  | How many days back or ahead the group reaches. Items further away are left out                                                     |                              |
 | `farthest_first` | boolean | The items furthest from today first. Usually the nearest come first, the latest of what is over and the soonest of what is to come | `false`                      |

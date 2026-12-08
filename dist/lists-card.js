@@ -1286,6 +1286,12 @@ function bucketOf(item, today, timeZone) {
   }
   return days[1] < today ? "before" : days[0] > today ? "after" : "now";
 }
+function timeGroupName(own, fallback) {
+  if (typeof own !== "string") {
+    return fallback;
+  }
+  return own.trim() ? own : void 0;
+}
 function validList(list) {
   const config = list;
   const bucket = (value) => {
@@ -1340,8 +1346,9 @@ function arrange(items, list, now, names, {
       const key = grouping === "time" ? item.bucket : grouping === "month" ? month?.toISOString().slice(0, 7) ?? "" : item.group ?? "";
       let group = groups.find((g2) => g2.key === key);
       if (!group) {
-        const name = grouping === "time" ? list[item.bucket]?.name || names[item.bucket] : grouping === "month" ? month && monthName(month.getUTCFullYear(), month.getUTCMonth()) : item.group;
-        group = { key, name, tone: grouping === "time" ? item.tone : "plain", items: [] };
+        const name = grouping === "time" ? timeGroupName(list[item.bucket]?.name, names[item.bucket]) : grouping === "month" ? month && monthName(month.getUTCFullYear(), month.getUTCMonth()) : item.group;
+        const untitled = grouping === "time" && name === void 0 && typeof list[item.bucket]?.name === "string";
+        group = { key, name, ...untitled ? { untitled } : {}, tone: grouping === "time" ? item.tone : "plain", items: [] };
         groups.push(group);
       }
       group.items.push(item);
@@ -2747,7 +2754,7 @@ var ListsCard = class extends i4 {
     if (this.lists.length !== 1) {
       return this.lists.length > 1;
     }
-    return (this.lists[0].arranged?.groups.filter((group) => group.name !== void 0).length ?? 0) > 1;
+    return (this.lists[0].arranged?.groups.filter((group) => group.name !== void 0 || group.untitled).length ?? 0) > 1;
   }
   /** One list on the card: its groups are the card's groups. */
   listGroups(list, index) {
@@ -2824,10 +2831,10 @@ var ListsCard = class extends i4 {
     )}
         </div>`;
     const more = this.more(key, left, group.name === void 0 ? "line" : "head", list);
-    if (group.name === void 0) {
-      return b2`<div class="grp">${items}${more}${rest}</div>`;
-    }
     const panel = this.panels() ? "panel" : "";
+    if (group.name === void 0) {
+      return b2`<div class="grp ${group.untitled ? panel : ""}">${items}${more}${rest}</div>`;
+    }
     if (this.headings() === "plain") {
       const clear = group.key === "done" ? this.clearButton(shown) : A;
       return b2`<div class="grp ${panel}">
@@ -3781,6 +3788,16 @@ var ListsCard = class extends i4 {
                 .tx-row > .chev {
                     position: relative;
                     top: 7px;
+                }
+
+                /*
+                 * A text that isn't cut keeps its chevron's width, so the texts line up, but not its height. Moved down, it
+                 * still counts towards what the list scrolls, and under a one-line text in the last item it reached 1 px past
+                 * the list, which then scrolled by that pixel and showed its scrollbar.
+                 */
+                .tx-row > .chev.idle {
+                    height: 0;
+                    overflow: hidden;
                 }
 
                 /* A round icon button: the header's +, an item's link and pencil, the editor's own. */
