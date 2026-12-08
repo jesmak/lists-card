@@ -391,6 +391,11 @@ describe("arrange", () => {
         expect(arranged.hidden).toBe(0);
     });
 
+    it("gives a bucket named with only spaces, or empty in YAML, no heading, and one left unnamed the card's own", () => {
+        const arranged = arrange(items, { ...list, before: { name: " " }, now: { name: "" } }, NOW, NAMES, UTC);
+        expect(arranged.groups.map((g) => g.name)).toEqual([undefined, undefined, "Coming"]);
+    });
+
     it("puts done items in a bucket of their own, dimmed, the latest first, within its reach", () => {
         const todos = [
             item("open", "2026-03-08"),

@@ -478,6 +478,21 @@ describe("when an item is", () => {
         await element.updateComplete;
         expect(texts(element, ".gh")).toEqual(["Earlier"]);
     });
+
+    it("draws no heading, and keeps no room for one, for a group named with a space, which keeps its panel", async () => {
+        const element = await card(hassWith(sensor("sensor.notices", "Notices", { entries: [{ title: "Due", start: day(0) }] })), {
+            lists: [{ entity: "sensor.notices", attribute: "entries", now: { name: " " } }],
+        });
+        expect(element.shadowRoot!.querySelectorAll(".gh")).toHaveLength(0);
+        expect(element.shadowRoot!.querySelectorAll(".grp.panel")).toHaveLength(1);
+    });
+
+    it("draws a list without groups bare, as before", async () => {
+        const element = await card(hassWith(sensor("sensor.notices", "Notices", { entries: [{ title: "Due", start: day(0) }] })), {
+            lists: [{ entity: "sensor.notices", attribute: "entries", group: "none" }],
+        });
+        expect(element.shadowRoot!.querySelectorAll(".grp.panel")).toHaveLength(0);
+    });
 });
 
 describe("a to-do list", () => {

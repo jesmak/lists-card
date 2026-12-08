@@ -171,6 +171,8 @@ export interface Group {
     key: string;
     /** The group's heading. A group without one has none. */
     name?: string;
+    /** A time group named with only spaces: on its panel as the others are, with no heading and no room for one. */
+    untitled?: boolean;
     tone: Tone;
     items: Placed[];
 }

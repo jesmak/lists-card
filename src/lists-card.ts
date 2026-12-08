@@ -749,7 +749,7 @@ export class ListsCard extends LitElement {
         if (this.lists.length !== 1) {
             return this.lists.length > 1;
         }
-        return (this.lists[0].arranged?.groups.filter((group) => group.name !== undefined).length ?? 0) > 1;
+        return (this.lists[0].arranged?.groups.filter((group) => group.name !== undefined || group.untitled).length ?? 0) > 1;
     }
 
     /** One list on the card: its groups are the card's groups. */
@@ -842,10 +842,11 @@ export class ListsCard extends LitElement {
             )}
         </div>`;
         const more = this.more(key, left, group.name === undefined ? "line" : "head", list);
-        if (group.name === undefined) {
-            return html`<div class="grp">${items}${more}${rest}</div>`;
-        }
         const panel = this.panels() ? "panel" : "";
+        if (group.name === undefined) {
+            // A group named with a space keeps its panel, and loses only its heading.
+            return html`<div class="grp ${group.untitled ? panel : ""}">${items}${more}${rest}</div>`;
+        }
         if (this.headings() === "plain") {
             const clear = group.key === "done" ? this.clearButton(shown) : nothing;
             return html`<div class="grp ${panel}">
@@ -1943,6 +1944,16 @@ export class ListsCard extends LitElement {
                 .tx-row > .chev {
                     position: relative;
                     top: 7px;
+                }
+
+                /*
+                 * A text that isn't cut keeps its chevron's width, so the texts line up, but not its height. Moved down, it
+                 * still counts towards what the list scrolls, and under a one-line text in the last item it reached 1 px past
+                 * the list, which then scrolled by that pixel and showed its scrollbar.
+                 */
+                .tx-row > .chev.idle {
+                    height: 0;
+                    overflow: hidden;
                 }
 
                 /* A round icon button: the header's +, an item's link and pencil, the editor's own. */
