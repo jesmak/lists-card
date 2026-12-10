@@ -25,7 +25,7 @@ describe("formData", () => {
 });
 
 describe("a list's page", () => {
-    const names = (schema: Array<{ name: string }>) => schema.map((entry) => entry.name);
+    const names = (schema: unknown[]) => (schema as Array<{ name: string }>).map((entry) => entry.name);
     const text = (key: string) => key;
 
     it("knows a list's kind by its entity, an attribute making any entity's list one of keys", () => {
