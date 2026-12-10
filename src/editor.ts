@@ -1,6 +1,6 @@
 /**
- * The card's visual editor, in one column: the title and its icon, the layout, how an item's text is shown, the groups'
- * headings and look, what the card may change on its to-do lists, its lists, and the lists' greatest height. Each list
+ * The card's visual editor, in one column: the layout, the title and its icon, its lists, how an item's text is shown,
+ * the groups' headings and look, the lists' greatest height, and what the card may change on its to-do lists. Each list
  * is a row that opens a page of its own, with the fields that list's kind can use: a calendar's, a to-do list's or an
  * entity attribute's. The card's height in rows or pixels, for a view with no layout tab, and hiding the scrollbar are
  * set in YAML only.
@@ -9,6 +9,8 @@ import { LitElement, css, html, nothing } from "lit";
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
+import { dropdown, editorHelperStyle, helperOf, layoutField, listRowsField } from "./editor-parts";
+import type { Text } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import { DEFAULT_TONES, MAX_DAYS, MAX_ITEMS } from "./lists";
@@ -19,8 +21,6 @@ import type { BucketConfig, FieldMap, ListConfig, ListsCardConfig } from "./type
 interface SchemaEntry {
     name: string;
 }
-
-type Text = (key: string) => string;
 
 const DEFAULTS: Record<string, unknown> = {
     layout: "rows",
@@ -37,16 +37,19 @@ const select = (name: string, values: readonly string[], text: Text) => ({
     options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })),
 });
 
-function lookSchema(text: Text) {
-    // A dropdown that can't be empty is required, which takes its clear button off.
+/** The layout and the header, before the lists. */
+function headerSchema(text: Text) {
+    return [layoutField(LAYOUTS, text), { name: "title", selector: { text: {} } }, { name: "icon", selector: { icon: {} } }];
+}
+
+/** After the lists: how their items show, the lists' height, and last what the card may change. */
+function afterSchema(text: Text, held: boolean) {
     return [
-        { name: "title", selector: { text: {} } },
-        { name: "icon", selector: { icon: {} } },
-        { name: "layout", required: true, selector: { select: select("layout", LAYOUTS, text) } },
-        { name: "text", required: true, selector: { select: select("text", TEXT_MODES, text) } },
-        { name: "headings", required: true, selector: { select: select("headings", HEADINGS, text) } },
-        { name: "group_look", required: true, selector: { select: select("group_look", GROUP_LOOKS, text) } },
-        { name: "editing", required: true, selector: { select: select("editing", EDITING, text) } },
+        dropdown("text", TEXT_MODES, text),
+        dropdown("headings", HEADINGS, text),
+        dropdown("group_look", GROUP_LOOKS, text),
+        ...listRowsField(held),
+        dropdown("editing", EDITING, text),
     ];
 }
 
@@ -174,7 +177,7 @@ export function listSchema(kind: ListKind, text: Text, hiddenAttributes: string[
                   },
               ]
             : []),
-        { name: "group", required: true, selector: { select: select("group", groupings, text) } },
+        dropdown("group", groupings, text),
         { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
         { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
         { name: "limit_fit", selector: { boolean: {} } },
@@ -360,19 +363,14 @@ export class ListsCardEditor extends LitElement {
         const text: Text = (key) => this.text(key);
         const data = formData(this.config);
         return html`
-            ${this.form(data, lookSchema(text), this.valueChanged)}
+            ${this.form(data, headerSchema(text), this.valueChanged)}
             <div class="lists">
                 <div class="lists-title">${this.text("editor.lists")}</div>
                 ${lists.map((list, index) => this.listRow(list, index, lists.length))}
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
-                <p class="helper">${this.text("editor.lists_helper")}</p>
+                <p class="editor-helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${
-                // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-                heightStyle(this.config ?? {}, "grid")
-                    ? nothing
-                    : this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)
-            }
+            ${this.form(data, afterSchema(text, heightStyle(this.config, "grid") !== ""), this.valueChanged)}
         `;
     }
 
@@ -498,86 +496,82 @@ export class ListsCardEditor extends LitElement {
     }
 
     static get styles(): CSSResultGroup {
-        return css`
-            ha-form {
-                display: block;
-                margin-bottom: 16px;
-            }
+        return [
+            editorHelperStyle,
+            css`
+                ha-form {
+                    display: block;
+                    margin-bottom: 16px;
+                }
 
-            .helper {
-                margin: 4px 0 16px;
-                padding: 0 16px;
-                color: var(--secondary-text-color);
-                font-size: 12px;
-            }
+                .lists-title {
+                    margin: 0 0 8px;
+                    font-weight: 500;
+                }
 
-            .lists-title {
-                margin: 0 0 8px;
-                font-weight: 500;
-            }
+                .list-row {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    min-height: 48px;
+                    padding: 0 4px 0 12px;
+                    margin-bottom: 8px;
+                    border: 1px solid var(--divider-color);
+                    border-radius: var(--ha-card-border-radius, 12px);
+                }
 
-            .list-row {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                min-height: 48px;
-                padding: 0 4px 0 12px;
-                margin-bottom: 8px;
-                border: 1px solid var(--divider-color);
-                border-radius: var(--ha-card-border-radius, 12px);
-            }
+                .kind {
+                    flex: none;
+                    color: var(--secondary-text-color);
+                }
 
-            .kind {
-                flex: none;
-                color: var(--secondary-text-color);
-            }
+                .list-name {
+                    flex: 1 1 auto;
+                    min-width: 0;
+                    overflow-wrap: anywhere;
+                }
 
-            .list-name {
-                flex: 1 1 auto;
-                min-width: 0;
-                overflow-wrap: anywhere;
-            }
+                .list-entity {
+                    font-size: 12px;
+                    color: var(--secondary-text-color);
+                }
 
-            .list-entity {
-                font-size: 12px;
-                color: var(--secondary-text-color);
-            }
+                .icon-button {
+                    flex: none;
+                    display: grid;
+                    place-items: center;
+                    width: 40px;
+                    height: 40px;
+                    padding: 0;
+                    border: 0;
+                    border-radius: 50%;
+                    background: none;
+                    color: var(--primary-text-color);
+                    cursor: pointer;
+                }
 
-            .icon-button {
-                flex: none;
-                display: grid;
-                place-items: center;
-                width: 40px;
-                height: 40px;
-                padding: 0;
-                border: 0;
-                border-radius: 50%;
-                background: none;
-                color: var(--primary-text-color);
-                cursor: pointer;
-            }
+                .icon-button:hover:not(:disabled) {
+                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
+                }
 
-            .icon-button:hover:not(:disabled) {
-                background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
-            }
+                .icon-button:disabled {
+                    opacity: 0.35;
+                    cursor: default;
+                }
 
-            .icon-button:disabled {
-                opacity: 0.35;
-                cursor: default;
-            }
+                .page-head {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    margin: 0 0 16px -8px;
+                }
 
-            .page-head {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin: 0 0 16px -8px;
-            }
-
-            .page-title {
-                font-size: 18px;
-                overflow-wrap: anywhere;
-            }
-        `;
+                .page-title {
+                    font-size: 18px;
+                    overflow-wrap: anywhere;
+                }
+            `,
+        ];
     }
 
     private text(key: string): string {
@@ -585,9 +579,7 @@ export class ListsCardEditor extends LitElement {
     }
 
     private helper(name: string): string | undefined {
-        const key = `editor.${name}_helper`;
-        const helper = translate(this.language(), key);
-        return helper === key ? undefined : helper;
+        return helperOf((key) => this.text(key), name);
     }
 
     private language(): string {

@@ -713,6 +713,35 @@ var c4 = e5(class extends i5 {
 // src/const.ts
 var CARD_VERSION = "2.0.0";
 
+// src/editor-parts.ts
+function helperOf(text2, name) {
+  const key = `editor.${name}_helper`;
+  const helper = text2(key);
+  return helper === key ? void 0 : helper;
+}
+function dropdown(name, values, text2) {
+  return {
+    name,
+    required: true,
+    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text2(`editor.${name}_${value}`) })) } }
+  };
+}
+function layoutField(layouts, text2) {
+  return dropdown("layout", layouts, text2);
+}
+function listRowsField(held) {
+  return held ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, step: 1, mode: "box" } } }];
+}
+var editorHelperStyle = /* @__PURE__ */ (() => i`
+    .editor-helper {
+        margin: 8px 0 24px;
+        padding: 0 16px;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--secondary-text-color);
+    }
+`)();
+
 // src/localize/languages/en.json
 var en_default = {
   common: {
@@ -851,7 +880,7 @@ var en_default = {
     tone_dimmed: "Dimmed",
     empty: "Text of an empty list",
     list_rows: "Greatest height of the lists, in rows",
-    list_rows_helper: "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets."
+    list_rows_helper: "Rows mean the rows of a sections view. A list longer than this scrolls."
   }
 };
 
@@ -993,7 +1022,7 @@ var fi_default = {
     tone_dimmed: "Himme\xE4",
     empty: "Tyhj\xE4n listan teksti",
     list_rows: "Listojen suurin korkeus rivein\xE4",
-    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivik\xE4sitett\xE4. Tarkoitettu k\xE4ytett\xE4v\xE4ksi, kun kortin korkeus s\xE4\xE4tyy automaattisesti. T\xE4ll\xE4 asetuksella voit rajoittaa kortin enimm\xE4iskorkeutta."
+    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivej\xE4. T\xE4t\xE4 pidempi lista vierii."
   }
 };
 
@@ -1434,15 +1463,16 @@ var select = (name, values, text2) => ({
   mode: "dropdown",
   options: values.map((value) => ({ value, label: text2(`editor.${name}_${value}`) }))
 });
-function lookSchema(text2) {
+function headerSchema(text2) {
+  return [layoutField(LAYOUTS, text2), { name: "title", selector: { text: {} } }, { name: "icon", selector: { icon: {} } }];
+}
+function afterSchema(text2, held) {
   return [
-    { name: "title", selector: { text: {} } },
-    { name: "icon", selector: { icon: {} } },
-    { name: "layout", required: true, selector: { select: select("layout", LAYOUTS, text2) } },
-    { name: "text", required: true, selector: { select: select("text", TEXT_MODES, text2) } },
-    { name: "headings", required: true, selector: { select: select("headings", HEADINGS, text2) } },
-    { name: "group_look", required: true, selector: { select: select("group_look", GROUP_LOOKS, text2) } },
-    { name: "editing", required: true, selector: { select: select("editing", EDITING, text2) } }
+    dropdown("text", TEXT_MODES, text2),
+    dropdown("headings", HEADINGS, text2),
+    dropdown("group_look", GROUP_LOOKS, text2),
+    ...listRowsField(held),
+    dropdown("editing", EDITING, text2)
   ];
 }
 function listKind(list) {
@@ -1542,7 +1572,7 @@ function listSchema(kind, text2, hiddenAttributes = [], fit = false) {
         }
       }
     ] : [],
-    { name: "group", required: true, selector: { select: select("group", groupings, text2) } },
+    dropdown("group", groupings, text2),
     { name: "days_back", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
     { name: "days_ahead", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
     { name: "limit_fit", selector: { boolean: {} } },
@@ -1703,15 +1733,14 @@ var ListsCardEditor = class extends i4 {
     const text2 = (key) => this.text(key);
     const data = formData(this.config);
     return b2`
-            ${this.form(data, lookSchema(text2), this.valueChanged)}
+            ${this.form(data, headerSchema(text2), this.valueChanged)}
             <div class="lists">
                 <div class="lists-title">${this.text("editor.lists")}</div>
                 ${lists.map((list, index) => this.listRow(list, index, lists.length))}
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
-                <p class="helper">${this.text("editor.lists_helper")}</p>
+                <p class="editor-helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${// Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-    heightStyle(this.config ?? {}, "grid") ? A : this.form(data, [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }], this.valueChanged)}
+            ${this.form(data, afterSchema(text2, heightStyle(this.config, "grid") !== ""), this.valueChanged)}
         `;
   }
   form(data, schema, changed, kind) {
@@ -1807,94 +1836,88 @@ var ListsCardEditor = class extends i4 {
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }
   static get styles() {
-    return i`
-            ha-form {
-                display: block;
-                margin-bottom: 16px;
-            }
+    return [
+      editorHelperStyle,
+      i`
+                ha-form {
+                    display: block;
+                    margin-bottom: 16px;
+                }
 
-            .helper {
-                margin: 4px 0 16px;
-                padding: 0 16px;
-                color: var(--secondary-text-color);
-                font-size: 12px;
-            }
+                .lists-title {
+                    margin: 0 0 8px;
+                    font-weight: 500;
+                }
 
-            .lists-title {
-                margin: 0 0 8px;
-                font-weight: 500;
-            }
+                .list-row {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    min-height: 48px;
+                    padding: 0 4px 0 12px;
+                    margin-bottom: 8px;
+                    border: 1px solid var(--divider-color);
+                    border-radius: var(--ha-card-border-radius, 12px);
+                }
 
-            .list-row {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                min-height: 48px;
-                padding: 0 4px 0 12px;
-                margin-bottom: 8px;
-                border: 1px solid var(--divider-color);
-                border-radius: var(--ha-card-border-radius, 12px);
-            }
+                .kind {
+                    flex: none;
+                    color: var(--secondary-text-color);
+                }
 
-            .kind {
-                flex: none;
-                color: var(--secondary-text-color);
-            }
+                .list-name {
+                    flex: 1 1 auto;
+                    min-width: 0;
+                    overflow-wrap: anywhere;
+                }
 
-            .list-name {
-                flex: 1 1 auto;
-                min-width: 0;
-                overflow-wrap: anywhere;
-            }
+                .list-entity {
+                    font-size: 12px;
+                    color: var(--secondary-text-color);
+                }
 
-            .list-entity {
-                font-size: 12px;
-                color: var(--secondary-text-color);
-            }
+                .icon-button {
+                    flex: none;
+                    display: grid;
+                    place-items: center;
+                    width: 40px;
+                    height: 40px;
+                    padding: 0;
+                    border: 0;
+                    border-radius: 50%;
+                    background: none;
+                    color: var(--primary-text-color);
+                    cursor: pointer;
+                }
 
-            .icon-button {
-                flex: none;
-                display: grid;
-                place-items: center;
-                width: 40px;
-                height: 40px;
-                padding: 0;
-                border: 0;
-                border-radius: 50%;
-                background: none;
-                color: var(--primary-text-color);
-                cursor: pointer;
-            }
+                .icon-button:hover:not(:disabled) {
+                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
+                }
 
-            .icon-button:hover:not(:disabled) {
-                background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.06);
-            }
+                .icon-button:disabled {
+                    opacity: 0.35;
+                    cursor: default;
+                }
 
-            .icon-button:disabled {
-                opacity: 0.35;
-                cursor: default;
-            }
+                .page-head {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    margin: 0 0 16px -8px;
+                }
 
-            .page-head {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin: 0 0 16px -8px;
-            }
-
-            .page-title {
-                font-size: 18px;
-                overflow-wrap: anywhere;
-            }
-        `;
+                .page-title {
+                    font-size: 18px;
+                    overflow-wrap: anywhere;
+                }
+            `
+    ];
   }
   text(key) {
     return translate(this.language(), key);
   }
   helper(name) {
-    const key = `editor.${name}_helper`;
-    const helper = translate(this.language(), key);
-    return helper === key ? void 0 : helper;
+    return helperOf((key) => this.text(key), name);
   }
   language() {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
