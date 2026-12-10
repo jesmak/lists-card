@@ -4222,6 +4222,16 @@ var ListsCard = class extends i4 {
                     padding-bottom: 5px;
                 }
 
+                /*
+                 * A description's lines are 17 px in the timeline, a one-line one still 18, so an item with two of them is
+                 * 64 px, a row's step, and an item of one is the 48 of the rest. At 66 px, five such items missed a card
+                 * held to seven rows by 3 px, which left the card nearly a row empty under the four that fit.
+                 */
+                .timeline .tx {
+                    min-height: 18px;
+                    line-height: 17px;
+                }
+
                 .timeline .ti {
                     padding: 0;
                 }
