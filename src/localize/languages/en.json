@@ -16,6 +16,8 @@
         "missing": "List not found",
         "no_list": "The selected entity has no list",
         "unavailable": "The list is not available right now",
+        "unread_calendars": "{n} calendars can't be read",
+        "unread_calendars_one": "One calendar can't be read",
         "empty": "Nothing on the list",
         "more": "+ {n} more",
         "less": "Show less",

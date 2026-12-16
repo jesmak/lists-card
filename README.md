@@ -177,7 +177,9 @@ A calendar entity, such as `calendar.family`, given with no `attribute`, is read
 its title, its description its text, its place its label, and its start and end its dates. A whole-day event ends on
 its last day, though a calendar gives the day after it. Each time of a repeating event is an item of its own. The
 calendars in `entities` are merged into the same list, such as the public holidays among the family's events. Each
-can have a colour of its own for the line beside its events, so you can tell where an event comes from.
+can have a colour of its own for the line beside its events, so you can tell where an event comes from. When some of them
+can't be read, as after one has been renamed, the list shows the rest under a line saying how many it couldn't read, with
+their IDs behind its info button.
 
 The card asks for the events as far back as the list's `before` group reaches and as far ahead as its `after` group
 does, the days back and ahead on the list's page in the visual editor. A calendar added in the visual editor starts with
