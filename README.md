@@ -208,8 +208,8 @@ on a tap on the text or its chevron.
 
 ### Sizes
 
-In a sections view the card takes 12 columns by default and at least 6. On a narrow card, an item's date and buttons
-go under its title when the title has too little room beside them.
+In a sections view the card takes 12 columns by default, which is also its greatest width, and at least 6. On a narrow
+card, an item's date and buttons go under its title when the title has too little room beside them.
 
 The card's height follows its content, as long as nothing holds it. The lists grow to `list_rows` rows of a sections
 view, four by default, and scroll from there on, under a header that stays where it is. In a sections view the card

@@ -51,6 +51,9 @@ async function card(hass: HomeAssistant, config: Partial<ListsCardConfig>): Prom
 const texts = (element: ListsCard, selector: string) =>
     [...element.shadowRoot!.querySelectorAll(selector)].map((e) => e.textContent!.replace(/\s+/g, " ").trim());
 
+/** A message's text, and the IDs in its popup. */
+const MESSAGE = ".look-message-words, .look-ids > div";
+
 afterEach(() => {
     document.body.replaceChildren();
     vi.useRealTimers();
@@ -254,13 +257,14 @@ describe("one list", () => {
 
     it("says so when the list is empty, in the list's own words when it has them", async () => {
         const empty = sensor("sensor.chores", "Chores", { tasks: [] });
-        expect(texts(await card(hassWith(empty), { lists: [CHORES] }), ".empty")).toEqual(["Nothing on the list."]);
-        expect(texts(await card(hassWith(empty), { lists: [{ ...CHORES, empty: "All done." }] }), ".empty")).toEqual(["All done."]);
+        expect(texts(await card(hassWith(empty), { lists: [CHORES] }), MESSAGE)).toEqual(["Nothing on the list"]);
+        expect(texts(await card(hassWith(empty), { lists: [{ ...CHORES, empty: "All done." }] }), MESSAGE)).toEqual(["All done."]);
     });
 
     it("says which entity it couldn't read a list from", async () => {
-        const element = await card(hassWith(), { lists: [CHORES] });
-        expect(texts(element, ".empty")).toEqual(["No list found in sensor.chores."]);
+        expect(texts(await card(hassWith(), { lists: [CHORES] }), MESSAGE)).toEqual(["List not found", "sensor.chores"]);
+        const other = await card(hassWith(notices), { lists: [{ ...CHORES, entity: "sensor.notices" }] });
+        expect(texts(other, MESSAGE)).toEqual(["The selected entity has no list", "sensor.notices"]);
     });
 });
 
@@ -274,7 +278,7 @@ describe("several lists", () => {
         });
         expect(texts(element, ".gh")).toEqual(["Home", "Notices"]);
         expect(texts(element, ".grp:first-child .ti")).toEqual(["Water the plants", "Dishes", "Laundry"]);
-        expect(texts(element, ".grp:last-child .empty")).toEqual(["Nothing on the list."]);
+        expect(texts(element, ".grp:last-child .look-message-words")).toEqual(["Nothing on the list"]);
     });
 
     it("each open what their own limit left out, from their own heading", async () => {
@@ -546,7 +550,7 @@ describe("a to-do list", () => {
     it("shows nothing until its items come, then each with a round tick, the done ones struck through in their own group", async () => {
         const todo = todoHass();
         const element = await card(todo.hass, { lists: [{ entity: "todo.chores" }] });
-        expect(texts(element, ".item, .empty")).toEqual([]);
+        expect(texts(element, ".item, .look-message")).toEqual([]);
         todo.send.get("todo.chores")!(ITEMS);
         await element.updateComplete;
         expect(texts(element, ".gh-name")).toEqual(["Earlier", "Now", "Ticked"]);
@@ -637,7 +641,7 @@ describe("a to-do list", () => {
         const element = await card(hass, { lists: [{ entity: "todo.missing" }] });
         await new Promise((resolve) => setTimeout(resolve));
         await element.updateComplete;
-        expect(texts(element, ".empty")).toEqual(["No list found in todo.missing."]);
+        expect(texts(element, MESSAGE)).toEqual(["List not found", "todo.missing"]);
     });
 });
 
@@ -910,7 +914,7 @@ describe("a calendar", () => {
         const empty = await card(none.hass, { lists: [{ entity: "calendar.home" }] });
         await new Promise((resolve) => setTimeout(resolve));
         await empty.updateComplete;
-        expect(texts(empty, ".empty")).toEqual(["No list found in calendar.home."]);
+        expect(texts(empty, MESSAGE)).toEqual(["The list is not available right now"]);
     });
 });
 
@@ -966,14 +970,29 @@ describe("the configuration", () => {
             element.setConfig({ type: "custom:lists-card", lists: [], ...config } as ListsCardConfig);
             return element.getGridOptions();
         };
-        expect(options({})).toEqual({ columns: 12, min_columns: 6, min_rows: 3 });
-        expect(options({ rows: 5 })).toEqual({ columns: 12, min_columns: 6, min_rows: 3, rows: 5 });
-        expect(options({ height: 296 })).toEqual({ columns: 12, min_columns: 6, min_rows: 3, rows: 5 });
+        expect(options({})).toEqual({ columns: 12, min_columns: 6, max_columns: 12, min_rows: 3 });
+        expect(options({ rows: 5 })).toEqual({ columns: 12, min_columns: 6, max_columns: 12, min_rows: 3, rows: 5 });
+        expect(options({ height: 296 })).toEqual({ columns: 12, min_columns: 6, max_columns: 12, min_rows: 3, rows: 5 });
+    });
+
+    it("keeps only the icon and the title of its header over a problem", async () => {
+        const element = await card(hassWith(), { title: "Home", icon: "mdi:home", lists: [CHORES] });
+        expect(texts(element, "ha-card > .look-message .look-message-words")).toEqual(["List not found"]);
+        expect(texts(element, ".hd")).toEqual(["Home"]);
+        const bare = await card(hassWith(), { lists: [CHORES] });
+        expect(bare.shadowRoot!.querySelector(".hd")).toBeNull();
+    });
+
+    it("says under a list's name why it can't be read, beside one that can", async () => {
+        const away = { ...sensor("sensor.away", "Away", {}), state: "unavailable" };
+        const lists = [CHORES, { entity: "sensor.away", attribute: "tasks" }, { entity: "sensor.gone", name: "Gone" }];
+        const element = await card(hassWith(chores, away), { lists });
+        expect(texts(element, `.grp :is(${MESSAGE})`)).toEqual(["The list is not available right now", "List not found", "sensor.gone"]);
     });
 
     it("may have no lists yet, and then says where to add one", async () => {
         const element = await card(hassWith(), {});
-        expect(texts(element, ".empty")).toEqual(["No lists yet. Add one in the card's settings."]);
+        expect(texts(element, MESSAGE)).toEqual(["Add the lists in the card's settings"]);
     });
 
     it("starts from the first entity that holds a list of objects with something like a title", () => {
