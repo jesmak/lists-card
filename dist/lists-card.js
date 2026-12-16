@@ -714,10 +714,10 @@ var c4 = e5(class extends i5 {
 var CARD_VERSION = "2.0.0";
 
 // src/editor-parts.ts
-function helperOf(text2, name) {
+function helperOf(text2, name, title = "") {
   const key = `editor.${name}_helper`;
   const helper = text2(key);
-  return helper === key ? void 0 : helper;
+  return helper === key ? void 0 : helper.replace("{title}", () => title);
 }
 function dropdown(name, values, text2) {
   return {
@@ -757,9 +757,11 @@ var en_default = {
     invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
     invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
     invalid_editing: "Invalid editing. Editing (editing) must be full, tick or none.",
-    no_lists: "No lists yet. Add one in the card's settings.",
-    unreadable: "No list found in {entity}.",
-    empty: "Nothing on the list.",
+    no_lists: "Add the lists in the card's settings",
+    missing: "List not found",
+    no_list: "The selected entity has no list",
+    unavailable: "The list is not available right now",
+    empty: "Nothing on the list",
     more: "+ {n} more",
     less: "Show less",
     open_source: "Open the source",
@@ -794,7 +796,7 @@ var en_default = {
     layout_rows: "Rows",
     layout_timeline: "Timeline, with a date badge",
     text: "An item's text",
-    text_helper: "Cut or folded, a tap on the text or its chevron opens it.",
+    text_helper: "Cut or folded, a tap on the text or its chevron opens it",
     text_full: "Shown whole",
     text_clamp: "Cut to two lines",
     text_fold: "Folded away",
@@ -809,7 +811,7 @@ var en_default = {
     editing_full: "Everything",
     editing_tick: "Ticks only",
     editing_none: "Nothing",
-    editing_helper: "With ticks only, items can be ticked and unticked, but not added, edited or deleted.",
+    editing_helper: "With ticks only, items can be ticked and unticked, but not added, edited or deleted",
     lists: "Lists",
     lists_helper: "A card with one list shows that list's groups. With several lists, each list is shown under its own name instead, with no groups inside it.",
     add_list: "Add a list",
@@ -828,7 +830,7 @@ var en_default = {
     attribute: "Attribute",
     attribute_helper: "The attribute that holds the list's items. Left empty, the items are read from the entity's state as JSON.",
     path: "Path to the list's items",
-    path_helper: "Only when the items are deeper inside the attribute, for example data.items.",
+    path_helper: "Only when the items are deeper inside the attribute, for example data.items",
     name: "Name",
     name_helper: "The list's heading on a card with several lists. Left empty, the entity's name is used.",
     fields: "Keys",
@@ -860,9 +862,9 @@ var en_default = {
     past_limit: "Most past items",
     past_limit_helper: "How many items that are over are shown. They count toward the total, and past events are always shown starting from the latest. 0 means no history is shown.",
     hide_more: "Hide how many were left out",
-    hide_more_helper: "The list is cut to the set maximum, and how many were left out isn't shown.",
+    hide_more_helper: "The list is cut to the set maximum, and how many were left out isn't shown",
     order: "Time groups shown, in order",
-    order_helper: "The items of a group left out aren't shown.",
+    order_helper: "The items of a group left out aren't shown",
     order_todo_helper: "The items of a group left out aren't shown. Ticked holds the items ticked on a to-do list.",
     before: "Earlier",
     now: "Now",
@@ -873,7 +875,7 @@ var en_default = {
     bucket_days: "Reach in days",
     bucket_days_helper: "Items further away are left out. Left empty, there is no limit in days.",
     bucket_farthest_first: "Furthest from today first",
-    bucket_farthest_first_helper: "Usually the items nearest today come first.",
+    bucket_farthest_first_helper: "Usually the items nearest today come first",
     tone_plain: "Plain",
     tone_warning: "Warning",
     tone_highlight: "Highlight",
@@ -899,9 +901,11 @@ var fi_default = {
     invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
     invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
     invalid_editing: "Virheellinen muokkaus. Muokkauksen (editing) on oltava full, tick tai none.",
-    no_lists: "Ei viel\xE4 listoja. Lis\xE4\xE4 lista kortin asetuksista.",
-    unreadable: "Entiteetist\xE4 {entity} ei l\xF6ytynyt listaa.",
-    empty: "Lista on tyhj\xE4.",
+    no_lists: "Lis\xE4\xE4 listat kortin asetuksista",
+    missing: "Listaa ei l\xF6ydy",
+    no_list: "Valitussa entiteetiss\xE4 ei ole listaa",
+    unavailable: "Lista ei ole juuri nyt saatavilla",
+    empty: "Lista on tyhj\xE4",
     more: "+ {n} muuta",
     less: "N\xE4yt\xE4 v\xE4hemm\xE4n",
     open_source: "Avaa l\xE4hde",
@@ -936,7 +940,7 @@ var fi_default = {
     layout_rows: "Rivit",
     layout_timeline: "Aikajana, jossa p\xE4iv\xE4 on merkkin\xE4",
     text: "Rivin teksti",
-    text_helper: "Katkaistun tai taitetun rivin saa auki napauttamalla.",
+    text_helper: "Katkaistun tai taitetun rivin saa auki napauttamalla",
     text_full: "N\xE4ytet\xE4\xE4n kokonaan",
     text_clamp: "Katkaistaan kahteen riviin",
     text_fold: "Taitetaan piiloon",
@@ -951,7 +955,7 @@ var fi_default = {
     editing_full: "Kaikki",
     editing_tick: "Vain rastit",
     editing_none: "Ei mit\xE4\xE4n",
-    editing_helper: "Vain rasteilla rivej\xE4 voi merkit\xE4 ja niilt\xE4 voi poistaa merkint\xF6j\xE4, mutta rivej\xE4 ei voi lis\xE4t\xE4, muokata eik\xE4 poistaa.",
+    editing_helper: "Vain rasteilla rivej\xE4 voi merkit\xE4 ja niilt\xE4 voi poistaa merkint\xF6j\xE4, mutta rivej\xE4 ei voi lis\xE4t\xE4, muokata eik\xE4 poistaa",
     lists: "Listat",
     lists_helper: "Yhden listan kortti n\xE4ytt\xE4\xE4 listan omat ryhm\xE4t. Kun listoja on useita, jokainen lista n\xE4kyy oman nimens\xE4 alla, eik\xE4 sen sis\xE4ll\xE4 ole ryhmi\xE4.",
     add_list: "Lis\xE4\xE4 lista",
@@ -970,7 +974,7 @@ var fi_default = {
     attribute: "Attribuutti",
     attribute_helper: "Attribuutti, jossa listan rivit ovat. Tyhj\xE4ksi j\xE4tettyn\xE4 rivit luetaan entiteetin tilasta JSON-muodossa.",
     path: "Polku listan riveihin",
-    path_helper: "Vain kun rivit ovat attribuutin sis\xE4ll\xE4 syvemm\xE4ll\xE4, esimerkiksi data.items.",
+    path_helper: "Vain kun rivit ovat attribuutin sis\xE4ll\xE4 syvemm\xE4ll\xE4, esimerkiksi data.items",
     name: "Nimi",
     name_helper: "Listan otsikko kortilla, jolla on useita listoja. Tyhj\xE4ksi j\xE4tettyn\xE4 k\xE4ytet\xE4\xE4n entiteetin nime\xE4.",
     fields: "Avaimet",
@@ -1002,9 +1006,9 @@ var fi_default = {
     past_limit: "Menneit\xE4 enint\xE4\xE4n",
     past_limit_helper: "Kuinka monta mennytt\xE4 rivi\xE4 n\xE4ytet\xE4\xE4n. Menneet rivit sis\xE4ltyv\xE4t kokonaism\xE4\xE4r\xE4\xE4n, ja menneiden tapahtumien n\xE4ytt\xE4minen aloitetaan aina uusimmasta. 0 tarkoittaa ett\xE4 historiaa ei n\xE4ytet\xE4.",
     hide_more: "Piilota pois j\xE4tettyjen m\xE4\xE4r\xE4",
-    hide_more_helper: "Listan pituus rajataan asetettuun enimm\xE4ism\xE4\xE4r\xE4\xE4n, eik\xE4 pois j\xE4tettyjen m\xE4\xE4r\xE4\xE4 n\xE4ytet\xE4.",
+    hide_more_helper: "Listan pituus rajataan asetettuun enimm\xE4ism\xE4\xE4r\xE4\xE4n, eik\xE4 pois j\xE4tettyjen m\xE4\xE4r\xE4\xE4 n\xE4ytet\xE4",
     order: "N\xE4ytett\xE4v\xE4t aikaryhm\xE4t j\xE4rjestyksess\xE4",
-    order_helper: "Pois j\xE4tetyn ryhm\xE4n rivej\xE4 ei n\xE4ytet\xE4.",
+    order_helper: "Pois j\xE4tetyn ryhm\xE4n rivej\xE4 ei n\xE4ytet\xE4",
     order_todo_helper: "Pois j\xE4tetyn ryhm\xE4n rivej\xE4 ei n\xE4ytet\xE4. Merkityiss\xE4 ovat teht\xE4v\xE4listan merkityt rivit.",
     before: "Aiemmat",
     now: "Nyt",
@@ -1015,7 +1019,7 @@ var fi_default = {
     bucket_days: "Ulottuma p\xE4ivin\xE4",
     bucket_days_helper: "Kauempana olevat rivit j\xE4tet\xE4\xE4n pois. Tyhj\xE4ksi j\xE4tettyn\xE4 p\xE4iv\xE4rajausta ei k\xE4ytet\xE4.",
     bucket_farthest_first: "Kauimmaiset ensin",
-    bucket_farthest_first_helper: "Tavallisesti t\xE4t\xE4 p\xE4iv\xE4\xE4 l\xE4himm\xE4t rivit ovat ensin.",
+    bucket_farthest_first_helper: "Tavallisesti t\xE4t\xE4 p\xE4iv\xE4\xE4 l\xE4himm\xE4t rivit ovat ensin",
     tone_plain: "Tavallinen",
     tone_warning: "Varoitus",
     tone_highlight: "Korostus",
@@ -2002,10 +2006,10 @@ function markFade(part) {
 }
 var onScroll = (event) => markFade(event.currentTarget);
 var ScrollFade = class {
-  constructor(host, parts, indicator) {
+  constructor(host, parts, hidesBar = () => false) {
     this.host = host;
     this.parts = parts;
-    this.indicator = indicator;
+    this.hidesBar = hidesBar;
     /** Each followed part with the children whose size it watches. */
     this.followed = /* @__PURE__ */ new Map();
     this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
@@ -2034,8 +2038,8 @@ var ScrollFade = class {
     }
   }
   follow() {
-    const indicator = this.indicator();
-    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
+    const hidesBar = this.hidesBar();
+    const now = new Set(this.parts());
     for (const part of [...this.followed.keys()]) {
       if (!now.has(part)) {
         this.forget(part);
@@ -2047,7 +2051,7 @@ var ScrollFade = class {
         this.resized?.observe(part);
       }
       part.classList.add("fades");
-      part.classList.toggle("scroll-hidden", indicator === "fade");
+      part.classList.toggle("scroll-hidden", hidesBar);
       const before = this.followed.get(part) ?? [];
       const children = [...part.children];
       before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
@@ -2127,8 +2131,9 @@ var lookScroll = /* @__PURE__ */ (() => i`
         overflow-y: auto;
         scrollbar-gutter: stable;
         scrollbar-color: auto;
-        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
-        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        --look-before-bar: max(4px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        margin-inline-end: calc(-1 * (var(--look-before-bar) + var(--look-bar, 0px)));
+        padding-inline-end: var(--look-before-bar);
     }
 
     .look-scroll::-webkit-scrollbar {
@@ -2165,6 +2170,208 @@ function revealIn(scroller, first, last) {
   if (down > 0) {
     scroller.scrollBy({ top: down, behavior: "smooth" });
   }
+}
+var PROBLEM_ICONS = {
+  /** Nothing has been chosen in the card's settings yet. */
+  setup: "mdi:cog-outline",
+  /** What is chosen doesn't exist, or the card can't draw it. */
+  missing: "mdi:help-circle-outline",
+  /** It exists, but has no data right now. */
+  unavailable: "mdi:cloud-off-outline"
+};
+var IDS_GAP_PX = 6;
+var IDS_EDGE_PX = 8;
+var lookMessage = /* @__PURE__ */ (() => i`
+    .look-message {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 20px;
+    }
+
+    .look-message > ha-icon {
+        flex: none;
+        display: flex;
+    }
+
+    .look-message-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .look-header + .look-message:not(.look-middle) {
+        margin-top: 8px;
+    }
+
+    .look-message.look-middle {
+        flex: 1 1 auto;
+        box-sizing: border-box;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .look-message.look-middle:not(.look-beside) {
+        flex-direction: column;
+        gap: 6px;
+        --mdc-icon-size: 24px;
+    }
+
+    .look-plot > .look-message.look-middle {
+        position: absolute;
+        inset: 0;
+        padding: 0 12px;
+    }
+
+    /* Beside its icon the text has one line, and the button after it stays whole. */
+    .look-message.look-beside .look-message-text {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .look-message.look-beside .look-message-words {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* A 24 px target that leaves the line 18 px high. */
+    .look-ids-button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 24px;
+        height: 24px;
+        margin: -3px 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        vertical-align: middle;
+        line-height: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-ids-button ha-icon {
+        display: flex;
+    }
+
+    .look-ids-button.look-pinned {
+        background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+    }
+
+    .look-ids-button:focus-visible {
+        outline: 2px solid var(--primary-color);
+    }
+
+    @media (hover: hover) {
+        .look-ids-button:hover {
+            background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+        }
+    }
+
+    /* The tooltip's box, in the top layer, where no card clips it. */
+    .look-ids {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        max-width: calc(100vw - 16px);
+        padding: 6px 8px;
+        border-radius: 8px;
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+        background: var(--card-background-color, #fff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        color: var(--primary-text-color);
+        font-size: 11px;
+        line-height: 15px;
+        text-align: start;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+`)();
+var shownIds;
+function hideIds() {
+  shownIds?.togglePopover(false);
+}
+function showIds(button) {
+  const popup = button.nextElementSibling;
+  popup.togglePopover(true);
+  const at = button.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = popup;
+  const left = Math.min(at.left + at.width / 2 - width / 2, window.innerWidth - width - IDS_EDGE_PX);
+  const above = at.top - IDS_GAP_PX - height;
+  popup.style.left = `${Math.max(left, IDS_EDGE_PX)}px`;
+  popup.style.top = `${above >= IDS_EDGE_PX ? above : at.bottom + IDS_GAP_PX}px`;
+  shownIds = popup;
+  window.addEventListener("scroll", hideIds, true);
+}
+function enterIds(event) {
+  const button = event.currentTarget;
+  button.popoverTargetElement = button.nextElementSibling;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) showIds(button);
+}
+function leaveIds(event) {
+  const button = event.currentTarget;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) {
+    button.nextElementSibling.togglePopover(false);
+  }
+}
+function pinIds(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  const button = event.currentTarget;
+  if (button.classList.toggle("look-pinned")) showIds(button);
+  else button.nextElementSibling.togglePopover(false);
+}
+function closingIds(event) {
+  if (event.newState !== "closed") return;
+  const popup = event.currentTarget;
+  popup.previousElementSibling?.classList.remove("look-pinned");
+  if (shownIds === popup) {
+    shownIds = void 0;
+    window.removeEventListener("scroll", hideIds, true);
+  }
+}
+function idsInfo(ids) {
+  return b2`<button
+            class="look-ids-button"
+            type="button"
+            aria-label=${ids.join(", ")}
+            @pointerenter=${enterIds}
+            @pointerleave=${leaveIds}
+            @click=${pinIds}
+        >
+            <ha-icon icon="mdi:information-outline"></ha-icon>
+        </button>
+        <div class="look-ids" popover="auto" @beforetoggle=${closingIds} @click=${(event) => event.stopPropagation()}>
+            ${ids.map((id) => b2`<div>${id}</div>`)}
+        </div>`;
+}
+function message(classes, icon, text2, ids) {
+  return b2`<div class="look-message ${classes}">
+        <ha-icon icon=${icon}></ha-icon>
+        <div class="look-message-text">
+            <span class="look-message-words" title=${classes.includes("look-beside") ? text2 : A}>${text2}</span>
+            ${ids.length ? idsInfo(ids) : A}
+        </div>
+    </div>`;
+}
+function problem(kind, text2, { ids = [], beside = false } = {}) {
+  return message(beside ? "look-middle look-beside" : "look-middle", PROBLEM_ICONS[kind], text2, ids);
+}
+function nothingToShow(icon, text2, { middle = false, beside = false } = {}) {
+  return message(`${middle ? "look-middle" : ""} ${middle && beside ? "look-beside" : ""}`.trim(), icon, text2, []);
 }
 
 // src/todo.ts
@@ -2295,7 +2502,7 @@ var ListsCard = class extends i4 {
     new ScrollFade(
       this,
       () => this.renderRoot.querySelectorAll(".list"),
-      () => this.config?.hide_scrollbar ? "fade" : "both"
+      () => this.config?.hide_scrollbar === true
     );
   }
   static getConfigElement() {
@@ -2368,7 +2575,7 @@ var ListsCard = class extends i4 {
   /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
   getGridOptions() {
     const rows = gridRows(this.config ?? {});
-    return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
+    return { columns: 12, min_columns: 6, max_columns: 12, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
   }
   hasHeader() {
     return Boolean(this.config?.title || this.config?.icon || this.addTarget());
@@ -2446,17 +2653,17 @@ var ListsCard = class extends i4 {
         this.failed.delete(key);
       }
     }
-    for (const [key, message] of wanted) {
+    for (const [key, message2] of wanted) {
       if (this.subscriptions.has(key)) {
         continue;
       }
       const subscription = connection.subscribeMessage((answer) => {
-        if (message.type === "todo/item/subscribe") {
-          this.todos = new Map(this.todos).set(message.entity_id, Array.isArray(answer?.items) ? answer.items : []);
+        if (message2.type === "todo/item/subscribe") {
+          this.todos = new Map(this.todos).set(message2.entity_id, Array.isArray(answer?.items) ? answer.items : []);
         } else {
           this.events = new Map(this.events).set(key, Array.isArray(answer?.events) ? answer.events : []);
         }
-      }, message);
+      }, message2);
       subscription.catch(() => {
         if (this.subscriptions.get(key) === subscription) {
           this.failed = new Set(this.failed).add(key);
@@ -2709,6 +2916,10 @@ var ListsCard = class extends i4 {
     if (!this.hass || !this.config) {
       return A;
     }
+    const trouble = this.trouble();
+    if (trouble) {
+      return this.renderProblem(trouble);
+    }
     this.measureTitleButtons();
     const several = this.lists.length > 1;
     return b2`
@@ -2716,22 +2927,52 @@ var ListsCard = class extends i4 {
                 ${this.header()}
                 <div class="list look-scroll">
                     <div class="list-in">
-                        ${this.lists.length === 0 ? b2`<div class="empty">${this.text("common.no_lists")}</div>` : A}
                         ${this.lists.map((list, index) => several ? this.listAsGroup(list, index) : this.listGroups(list, index))}
                     </div>
                 </div>
             </ha-card>
         `;
   }
-  header() {
-    if (!this.hasHeader()) {
-      return A;
+  /** What keeps the whole card from showing anything: no lists yet, or an only list that can't be read. */
+  trouble() {
+    if (this.lists.length === 0) {
+      return problem("setup", this.text("common.no_lists"));
     }
+    const [only] = this.lists;
+    if (this.lists.length > 1 || only.loading || only.arranged) {
+      return void 0;
+    }
+    const { kind, text: text2, ids } = this.unreadable(only);
+    return problem(kind, text2, { ids });
+  }
+  /** Why a list can't be read, with the entities that is about: they don't exist, have no list, or have no data right now. */
+  unreadable({ config }) {
+    const entities = isCalendarList(config) ? calendarEntities(config) : [config.entity];
+    const missing = entities.filter((entity) => !this.hass?.states[entity]);
+    if (missing.length > 0) {
+      return { kind: "missing", text: this.text("common.missing"), ids: missing };
+    }
+    const subscribed = isCalendarList(config) || isTodoList(config);
+    if (subscribed || ["unavailable", "unknown"].includes(this.hass.states[config.entity].state)) {
+      return { kind: "unavailable", text: this.text("common.unavailable"), ids: [] };
+    }
+    return { kind: "missing", text: this.text("common.no_list"), ids: entities };
+  }
+  renderProblem(trouble) {
+    const header = this.config?.title || this.config?.icon;
+    return b2`<ha-card style=${this.cardStyle()} class=${this.cardClass()}>
+            ${header ? this.headerRow() : A}${trouble}
+        </ha-card>`;
+  }
+  header() {
+    return this.hasHeader() ? this.headerRow(b2`${this.pill()} ${this.addButton()}`) : A;
+  }
+  headerRow(end = A) {
     const title = this.config?.title ?? "";
     return b2`<div class="look-header hd">
             ${this.config?.icon ? b2`<span class="look-disc"><ha-icon icon=${this.config.icon}></ha-icon></span>` : A}
             <div class="look-title" title=${title}>${title}</div>
-            ${this.pill()} ${this.addButton()}
+            ${end}
         </div>`;
   }
   addButton() {
@@ -2787,7 +3028,7 @@ var ListsCard = class extends i4 {
     const groups = list.arranged?.groups ?? [];
     const adding = this.newEditor(list.config);
     if (groups.length === 0) {
-      return b2`${adding}${adding === A ? b2`<div class="empty">${this.emptyText(list)}</div>` : A}`;
+      return b2`${adding}${adding === A ? this.emptyNote(list) : A}`;
     }
     const out = (group) => this.leftOut(list, group);
     const rest = `${index} rest`;
@@ -2805,14 +3046,23 @@ var ListsCard = class extends i4 {
   listAsGroup(list, index) {
     const items = list.arranged?.groups.flatMap((group2) => group2.items) ?? [];
     const group = { key: "list", name: list.name, tone: "plain", items };
-    const empty = list.loading || items.length > 0 ? A : b2`<div class="empty">${this.emptyText(list)}</div>`;
+    const empty = list.loading || items.length > 0 ? A : this.emptyNote(list);
     return this.group(group, `${index} list`, index, b2`${empty}${this.clearRow(list, group)}`);
   }
-  emptyText(list) {
+  /** In place of a list's items: that it has none, or on a card with several lists, why this one can't be read. */
+  emptyNote(list) {
     if (!list.arranged) {
-      return this.text("common.unreadable", { entity: list.config.entity });
+      const { kind, text: text2, ids } = this.unreadable(list);
+      return b2`<div class="look-message">
+                <ha-icon icon=${kind === "missing" ? "mdi:help-circle-outline" : "mdi:cloud-off-outline"}></ha-icon>
+                <div class="look-message-text">
+                    <span class="look-message-words">${text2}</span>
+                    ${ids.length > 0 ? idsInfo(ids) : A}
+                </div>
+            </div>`;
     }
-    return list.config.empty || this.text("common.empty");
+    const icon = isCalendarList(list.config) ? "mdi:calendar-blank-outline" : isTodoList(list.config) ? "mdi:checkbox-marked-circle-outline" : "mdi:format-list-bulleted";
+    return nothingToShow(icon, list.config.empty || this.text("common.empty"));
   }
   /**
    * What the list's limit leaves out of a group, as a button that opens it, and once opened shuts it again: at the end
@@ -3397,12 +3647,17 @@ var ListsCard = class extends i4 {
   fillRows() {
     const card = this.renderRoot.querySelector("ha-card");
     const list = card?.querySelector(":scope > .list");
-    if (!card || !list) {
+    if (!card) {
       return;
     }
     if (this.layout !== "grid" || this.heightStyle() !== "") {
       card.style.minHeight = "";
-      list.style.removeProperty("max-height");
+      list?.style.removeProperty("max-height");
+      return;
+    }
+    if (!list) {
+      card.style.minHeight = "";
+      card.style.minHeight = `${wholeRows(card.getBoundingClientRect().height - 0.01)}px`;
       return;
     }
     const rest = this.restHeight(card, list);
@@ -3447,6 +3702,7 @@ var ListsCard = class extends i4 {
   static get styles() {
     return [
       lookHeader,
+      lookMessage,
       lookScroll,
       i`
                 /*
@@ -3527,6 +3783,15 @@ var ListsCard = class extends i4 {
 
                 .no-header > .list {
                     margin-top: 0;
+                }
+
+                /* The scrollbar starts and ends where the lists' content does: in an item's padding, or at a panel's edge. */
+                .list::-webkit-scrollbar-track {
+                    margin-block: 6px;
+                }
+
+                .list:has(.panel)::-webkit-scrollbar-track {
+                    margin-block: 0;
                 }
 
                 /* Following its content, the card lets its lists grow to the height the config gives them. */
@@ -3789,6 +4054,16 @@ var ListsCard = class extends i4 {
                 .grp:not(.panel) .gh > .chev,
                 .grp:not(.panel) .tx-row > .chev {
                     margin-right: 3px;
+                }
+
+                /* In a narrow card's padding the scrollbar is 2 px nearer. */
+                .narrow .grp:not(.panel) .act {
+                    margin-right: -1px;
+                }
+
+                .narrow .grp:not(.panel) .gh > .chev,
+                .narrow .grp:not(.panel) .tx-row > .chev {
+                    margin-right: 5px;
                 }
 
                 /* A text cut to two lines, with the chevron that opens it at the end of its row. */
@@ -4273,9 +4548,9 @@ var ListsCard = class extends i4 {
                     line-height: inherit;
                 }
 
-                .empty {
-                    font-size: 13px;
-                    color: var(--secondary-text-color);
+                /* Under a list's name it has the room an item has. */
+                .grp .look-message {
+                    padding: 3px 0 6px;
                 }
 
                 /* The row of what the limit leaves out is a button that opens it. Under panels it starts where their texts do. */

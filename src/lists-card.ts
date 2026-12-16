@@ -33,7 +33,7 @@ import {
     zoneDay,
 } from "./lists";
 import { browserLanguage, translate } from "./localize/localize";
-import { lookHeader, lookScroll, markBar, revealIn } from "./look";
+import { idsInfo, lookHeader, lookMessage, lookScroll, markBar, nothingToShow, problem, revealIn } from "./look";
 import {
     cardSize,
     filledHeights,
@@ -45,6 +45,7 @@ import {
     validHeight,
     validListRows,
     validRows,
+    wholeRows,
 } from "./list-size";
 import { draftOf, hasFeature, moveTarget, saveData } from "./todo";
 import type { Draft, TodoFeature } from "./todo";
@@ -187,7 +188,7 @@ export class ListsCard extends LitElement {
         new ScrollFade(
             this,
             () => this.renderRoot.querySelectorAll<HTMLElement>(".list"),
-            () => (this.config?.hide_scrollbar ? "fade" : "both"),
+            () => this.config?.hide_scrollbar === true,
         );
     }
 
@@ -267,7 +268,7 @@ export class ListsCard extends LitElement {
     /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
     public getGridOptions(): Record<string, unknown> {
         const rows = gridRows(this.config ?? {});
-        return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
+        return { columns: 12, min_columns: 6, max_columns: 12, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
     }
 
     private hasHeader(): boolean {
@@ -677,6 +678,10 @@ export class ListsCard extends LitElement {
         if (!this.hass || !this.config) {
             return nothing;
         }
+        const trouble = this.trouble();
+        if (trouble) {
+            return this.renderProblem(trouble);
+        }
         this.measureTitleButtons();
         const several = this.lists.length > 1;
         return html`
@@ -684,7 +689,6 @@ export class ListsCard extends LitElement {
                 ${this.header()}
                 <div class="list look-scroll">
                     <div class="list-in">
-                        ${this.lists.length === 0 ? html`<div class="empty">${this.text("common.no_lists")}</div>` : nothing}
                         ${this.lists.map((list, index) => (several ? this.listAsGroup(list, index) : this.listGroups(list, index)))}
                     </div>
                 </div>
@@ -692,15 +696,50 @@ export class ListsCard extends LitElement {
         `;
     }
 
-    private header(): TemplateResult | typeof nothing {
-        if (!this.hasHeader()) {
-            return nothing;
+    /** What keeps the whole card from showing anything: no lists yet, or an only list that can't be read. */
+    private trouble(): TemplateResult | undefined {
+        if (this.lists.length === 0) {
+            return problem("setup", this.text("common.no_lists"));
         }
+        const [only] = this.lists;
+        if (this.lists.length > 1 || only.loading || only.arranged) {
+            return undefined;
+        }
+        const { kind, text, ids } = this.unreadable(only);
+        return problem(kind, text, { ids });
+    }
+
+    /** Why a list can't be read, with the entities that is about: they don't exist, have no list, or have no data right now. */
+    private unreadable({ config }: Shown): { kind: "missing" | "unavailable"; text: string; ids: string[] } {
+        const entities = isCalendarList(config) ? calendarEntities(config) : [config.entity];
+        const missing = entities.filter((entity) => !this.hass?.states[entity]);
+        if (missing.length > 0) {
+            return { kind: "missing", text: this.text("common.missing"), ids: missing };
+        }
+        const subscribed = isCalendarList(config) || isTodoList(config);
+        if (subscribed || ["unavailable", "unknown"].includes(this.hass!.states[config.entity]!.state)) {
+            return { kind: "unavailable", text: this.text("common.unavailable"), ids: [] };
+        }
+        return { kind: "missing", text: this.text("common.no_list"), ids: entities };
+    }
+
+    private renderProblem(trouble: TemplateResult): TemplateResult {
+        const header = this.config?.title || this.config?.icon;
+        return html`<ha-card style=${this.cardStyle()} class=${this.cardClass()}>
+            ${header ? this.headerRow() : nothing}${trouble}
+        </ha-card>`;
+    }
+
+    private header(): TemplateResult | typeof nothing {
+        return this.hasHeader() ? this.headerRow(html`${this.pill()} ${this.addButton()}`) : nothing;
+    }
+
+    private headerRow(end: TemplateResult | typeof nothing = nothing): TemplateResult {
         const title = this.config?.title ?? "";
         return html`<div class="look-header hd">
             ${this.config?.icon ? html`<span class="look-disc"><ha-icon icon=${this.config.icon}></ha-icon></span>` : nothing}
             <div class="look-title" title=${title}>${title}</div>
-            ${this.pill()} ${this.addButton()}
+            ${end}
         </div>`;
     }
 
@@ -760,7 +799,7 @@ export class ListsCard extends LitElement {
         const groups = list.arranged?.groups ?? [];
         const adding = this.newEditor(list.config);
         if (groups.length === 0) {
-            return html`${adding}${adding === nothing ? html`<div class="empty">${this.emptyText(list)}</div>` : nothing}`;
+            return html`${adding}${adding === nothing ? this.emptyNote(list) : nothing}`;
         }
         // A list that shows what fits has no room for the headings of the groups left out whole, so one line at its end
         // stands for them all and opens them. One that is only its first items has neither. They are drawn all the same,
@@ -787,15 +826,28 @@ export class ListsCard extends LitElement {
     private listAsGroup(list: Shown, index: number): TemplateResult {
         const items = list.arranged?.groups.flatMap((group) => group.items) ?? [];
         const group: Group = { key: "list", name: list.name, tone: "plain", items };
-        const empty = list.loading || items.length > 0 ? nothing : html`<div class="empty">${this.emptyText(list)}</div>`;
+        const empty = list.loading || items.length > 0 ? nothing : this.emptyNote(list);
         return this.group(group, `${index} list`, index, html`${empty}${this.clearRow(list, group)}`);
     }
 
-    private emptyText(list: Shown): string {
+    /** In place of a list's items: that it has none, or on a card with several lists, why this one can't be read. */
+    private emptyNote(list: Shown): TemplateResult {
         if (!list.arranged) {
-            return this.text("common.unreadable", { entity: list.config.entity });
+            const { kind, text, ids } = this.unreadable(list);
+            return html`<div class="look-message">
+                <ha-icon icon=${kind === "missing" ? "mdi:help-circle-outline" : "mdi:cloud-off-outline"}></ha-icon>
+                <div class="look-message-text">
+                    <span class="look-message-words">${text}</span>
+                    ${ids.length > 0 ? idsInfo(ids) : nothing}
+                </div>
+            </div>`;
         }
-        return list.config.empty || this.text("common.empty");
+        const icon = isCalendarList(list.config)
+            ? "mdi:calendar-blank-outline"
+            : isTodoList(list.config)
+              ? "mdi:checkbox-marked-circle-outline"
+              : "mdi:format-list-bulleted";
+        return nothingToShow(icon, list.config.empty || this.text("common.empty"));
     }
 
     /**
@@ -1521,12 +1573,18 @@ export class ListsCard extends LitElement {
     private fillRows(): void {
         const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
         const list = card?.querySelector<HTMLElement>(":scope > .list");
-        if (!card || !list) {
+        if (!card) {
             return;
         }
         if (this.layout !== "grid" || this.heightStyle() !== "") {
             card.style.minHeight = "";
-            list.style.removeProperty("max-height");
+            list?.style.removeProperty("max-height");
+            return;
+        }
+        if (!list) {
+            // A problem fills the card, so the card is measured without the height it was given the last time.
+            card.style.minHeight = "";
+            card.style.minHeight = `${wholeRows(card.getBoundingClientRect().height - 0.01)}px`;
             return;
         }
         const rest = this.restHeight(card, list);
@@ -1580,6 +1638,7 @@ export class ListsCard extends LitElement {
     static get styles(): CSSResultGroup {
         return [
             lookHeader,
+            lookMessage,
             lookScroll,
             css`
                 /*
@@ -1660,6 +1719,15 @@ export class ListsCard extends LitElement {
 
                 .no-header > .list {
                     margin-top: 0;
+                }
+
+                /* The scrollbar starts and ends where the lists' content does: in an item's padding, or at a panel's edge. */
+                .list::-webkit-scrollbar-track {
+                    margin-block: 6px;
+                }
+
+                .list:has(.panel)::-webkit-scrollbar-track {
+                    margin-block: 0;
                 }
 
                 /* Following its content, the card lets its lists grow to the height the config gives them. */
@@ -1922,6 +1990,16 @@ export class ListsCard extends LitElement {
                 .grp:not(.panel) .gh > .chev,
                 .grp:not(.panel) .tx-row > .chev {
                     margin-right: 3px;
+                }
+
+                /* In a narrow card's padding the scrollbar is 2 px nearer. */
+                .narrow .grp:not(.panel) .act {
+                    margin-right: -1px;
+                }
+
+                .narrow .grp:not(.panel) .gh > .chev,
+                .narrow .grp:not(.panel) .tx-row > .chev {
+                    margin-right: 5px;
                 }
 
                 /* A text cut to two lines, with the chevron that opens it at the end of its row. */
@@ -2406,9 +2484,9 @@ export class ListsCard extends LitElement {
                     line-height: inherit;
                 }
 
-                .empty {
-                    font-size: 13px;
-                    color: var(--secondary-text-color);
+                /* Under a list's name it has the room an item has. */
+                .grp .look-message {
+                    padding: 3px 0 6px;
                 }
 
                 /* The row of what the limit leaves out is a button that opens it. Under panels it starts where their texts do. */
