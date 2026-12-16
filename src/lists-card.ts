@@ -15,7 +15,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { CARD_VERSION } from "./const";
 import "./editor";
 import { ScrollFade, fadeStyles } from "./fade";
-import type { HomeAssistant } from "./hass";
+import type { HassEntity, HomeAssistant } from "./hass";
 import {
     arrange,
     calendarEntities,
@@ -79,6 +79,8 @@ interface Shown {
     config: ListConfig;
     name: string;
     arranged?: Arranged;
+    /** The calendars of a calendar list that couldn't be read. */
+    unread?: string[];
     /** The list with no limit, which the count beside the title is from. */
     whole?: Arranged;
     /** A to-do list whose items haven't come yet. */
@@ -174,6 +176,8 @@ export class ListsCard extends LitElement {
     private focusEditor = false;
 
     private subscriptions = new Map<string, Promise<() => Promise<void>>>();
+    /** The entities whose subscription was refused, by its key, each as it was then, so it is asked again once it changes. */
+    private turnedDown = new Map<string, HassEntity | undefined>();
     private tickTimers = new Map<string, number>();
 
     private lists: Shown[] = [];
@@ -354,23 +358,34 @@ export class ListsCard extends LitElement {
                 this.todos.delete(key.slice(TODO_PREFIX.length));
                 this.events.delete(key);
                 this.failed.delete(key);
+                this.turnedDown.delete(key);
             }
         }
         for (const [key, message] of wanted) {
-            if (this.subscriptions.has(key)) {
+            const entity = message.entity_id as string;
+            const changed = this.turnedDown.has(key) && this.turnedDown.get(key) !== this.hass?.states[entity];
+            if (this.subscriptions.has(key) && !changed) {
                 continue;
             }
+            this.turnedDown.delete(key);
             const subscription = connection!.subscribeMessage<{ items?: TodoItem[]; events?: CalendarEvent[] | null }>((answer) => {
+                // Home Assistant sends null for a calendar whose events it couldn't fetch. Those it gave before stay.
+                const unread = message.type !== "todo/item/subscribe" && !Array.isArray(answer?.events);
+                if (unread !== this.failed.has(key)) {
+                    const failed = new Set(this.failed);
+                    this.failed = unread ? failed.add(key) : (failed.delete(key), failed);
+                }
                 if (message.type === "todo/item/subscribe") {
-                    this.todos = new Map(this.todos).set(message.entity_id as string, Array.isArray(answer?.items) ? answer.items : []);
-                } else {
-                    this.events = new Map(this.events).set(key, Array.isArray(answer?.events) ? answer.events : []);
+                    this.todos = new Map(this.todos).set(entity, Array.isArray(answer?.items) ? answer.items : []);
+                } else if (!unread) {
+                    this.events = new Map(this.events).set(key, answer.events!);
                 }
             }, message);
             // No such entity, or not a to-do list or a calendar after all.
             subscription.catch(() => {
                 if (this.subscriptions.get(key) === subscription) {
                     this.failed = new Set(this.failed).add(key);
+                    this.turnedDown.set(key, this.hass?.states[entity]);
                 }
             });
             this.subscriptions.set(key, subscription);
@@ -402,7 +417,8 @@ export class ListsCard extends LitElement {
         if ((previous.locale?.language ?? previous.language) !== (this.hass.locale?.language ?? this.hass.language)) {
             return true;
         }
-        return this.config.lists.some(({ entity }) => previous.states[entity] !== this.hass?.states[entity]);
+        const entities = this.config.lists.flatMap((list) => (isCalendarList(list) ? calendarEntities(list) : [list.entity]));
+        return entities.some((entity) => previous.states[entity] !== this.hass?.states[entity]);
     }
 
     protected willUpdate(): void {
@@ -419,7 +435,7 @@ export class ListsCard extends LitElement {
                 (entity && this.hass?.formatEntityName?.(entity, [{ type: "device" }, { type: "entity" }])) ||
                 (entity?.attributes.friendly_name as string | undefined) ||
                 config.entity;
-            const { items, loading } = isTodoList(config)
+            const { items, loading, unread }: { items?: Item[]; loading: boolean; unread?: string[] } = isTodoList(config)
                 ? {
                       items: this.todoItems(config.entity),
                       loading: !this.todos.has(config.entity) && !this.failed.has(todoKey(config.entity)),
@@ -447,7 +463,7 @@ export class ListsCard extends LitElement {
             const keys = (of: Arranged | false | undefined) =>
                 of ? of.groups.flatMap((group) => group.items.map((item) => item.key)) : [];
             const fitted = fit && colored ? (limit: number) => keys(arrangeBy({ ...config, limit })) : undefined;
-            return { config, name, arranged, whole: unlimited, loading, extra, cut: limited || undefined, within: fitted };
+            return { config, name, arranged, unread, whole: unlimited, loading, extra, cut: limited || undefined, within: fitted };
         });
     }
 
@@ -455,7 +471,7 @@ export class ListsCard extends LitElement {
      * A calendar list's events from all its calendars. Until every calendar has answered or failed it is loading, and
      * when none could be read it has no list to show.
      */
-    private calendarItems(list: ListConfig): { items?: Item[]; loading: boolean } {
+    private calendarItems(list: ListConfig): { items?: Item[]; loading: boolean; unread?: string[] } {
         const { start, end } = calendarWindow(list, Date.now(), this.timeZone());
         const keys = calendarEntities(list).map((entity) => [entity, calendarKey(entity, start, end)] as const);
         if (keys.some(([, key]) => !this.events.has(key) && !this.failed.has(key))) {
@@ -469,6 +485,7 @@ export class ListsCard extends LitElement {
                   )
                 : undefined,
             loading: false,
+            unread: keys.filter(([, key]) => this.failed.has(key)).map(([entity]) => entity),
         };
     }
 
@@ -799,7 +816,7 @@ export class ListsCard extends LitElement {
         const groups = list.arranged?.groups ?? [];
         const adding = this.newEditor(list.config);
         if (groups.length === 0) {
-            return html`${adding}${adding === nothing ? this.emptyNote(list) : nothing}`;
+            return html`${adding}${this.unreadLine(list)}${adding === nothing ? this.emptyNote(list) : nothing}`;
         }
         // A list that shows what fits has no room for the headings of the groups left out whole, so one line at its end
         // stands for them all and opens them. One that is only its first items has neither. They are drawn all the same,
@@ -807,7 +824,7 @@ export class ListsCard extends LitElement {
         const out = (group: Group) => this.leftOut(list, group);
         const rest = `${index} rest`;
         const left = list.config.hide_more ? 0 : groups.filter(out).reduce((sum, group) => sum + group.items.length, 0);
-        return html`${adding}${groups.map((group) => {
+        return html`${adding}${this.unreadLine(list)}${groups.map((group) => {
             const drawn = this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group));
             return out(group) ? this.fold(this.expanded.has(rest), drawn) : drawn;
         })}${this.more(rest, left, "line", index)}`;
@@ -827,7 +844,21 @@ export class ListsCard extends LitElement {
         const items = list.arranged?.groups.flatMap((group) => group.items) ?? [];
         const group: Group = { key: "list", name: list.name, tone: "plain", items };
         const empty = list.loading || items.length > 0 ? nothing : this.emptyNote(list);
-        return this.group(group, `${index} list`, index, html`${empty}${this.clearRow(list, group)}`);
+        return this.group(group, `${index} list`, index, html`${empty}${this.clearRow(list, group)}`, this.unreadLine(list));
+    }
+
+    /** Over the events of a calendar list that could read only some of its calendars: how many it couldn't, with their IDs. */
+    private unreadLine({ arranged, unread = [] }: Shown): TemplateResult | typeof nothing {
+        if (!arranged || unread.length === 0) {
+            return nothing;
+        }
+        const text =
+            unread.length === 1 ? this.text("common.unread_calendars_one") : this.text("common.unread_calendars", { n: unread.length });
+        return html`<div class="unread">
+            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+            <span>${text}</span>
+            ${idsInfo(unread)}
+        </div>`;
     }
 
     /** In place of a list's items: that it has none, or on a card with several lists, why this one can't be read. */
@@ -872,7 +903,13 @@ export class ListsCard extends LitElement {
         </button>`;
     }
 
-    private group(group: Group, key: string, list: number, rest: TemplateResult | typeof nothing): TemplateResult {
+    private group(
+        group: Group,
+        key: string,
+        list: number,
+        rest: TemplateResult | typeof nothing,
+        lead: TemplateResult | typeof nothing = nothing,
+    ): TemplateResult {
         const shown = this.lists[list];
         // An item the limit leaves out is folded away, and its group says how many there are, even when they are all it
         // has. A rule stands above each item that has one in sight before it.
@@ -881,18 +918,19 @@ export class ListsCard extends LitElement {
         const left = shown.config.hide_more || out ? 0 : group.items.filter((item) => shown.extra.has(item.key)).length;
         const opened = this.expanded.has(key) || (out && this.expanded.has(`${list} rest`));
         let before = false;
-        const items = html`<div class="items">
-            ${repeat(
-                group.items,
-                (item) => item.key,
-                (item) => {
-                    const extra = shown.extra.has(item.key);
-                    const drawn = this.item(item, `${list} ${item.key}`, shown.config, before);
-                    before ||= !extra || opened;
-                    return extra ? this.fold(opened, drawn, "extra") : drawn;
-                },
-            )}
-        </div>`;
+        const items = html`${lead}
+            <div class="items">
+                ${repeat(
+                    group.items,
+                    (item) => item.key,
+                    (item) => {
+                        const extra = shown.extra.has(item.key);
+                        const drawn = this.item(item, `${list} ${item.key}`, shown.config, before);
+                        before ||= !extra || opened;
+                        return extra ? this.fold(opened, drawn, "extra") : drawn;
+                    },
+                )}
+            </div>`;
         const more = this.more(key, left, group.name === undefined ? "line" : "head", list);
         const panel = this.panels() ? "panel" : "";
         if (group.name === undefined) {
@@ -2484,6 +2522,21 @@ export class ListsCard extends LitElement {
                     line-height: inherit;
                 }
 
+                .unread {
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    font-size: 12px;
+                    line-height: 20px;
+                    color: var(--secondary-text-color);
+                    --mdc-icon-size: 16px;
+                }
+
+                .unread > ha-icon {
+                    flex: none;
+                    display: flex;
+                }
+
                 /* Under a list's name it has the room an item has. */
                 .grp .look-message {
                     padding: 3px 0 6px;
@@ -2532,6 +2585,12 @@ export class ListsCard extends LitElement {
                     overflow: hidden;
                     margin-inline: -6px;
                     padding-inline: 6px;
+                }
+
+                /* In a narrow card there are only 4 px before the scrollbar, and reaching past them would scroll sideways. */
+                .narrow .fold-in:not(.panel *) {
+                    margin-inline-end: -4px;
+                    padding-inline-end: 4px;
                 }
 
                 /* Held to a height, the texts keep to one line and the lists scroll, measured the same whether they do or not. */

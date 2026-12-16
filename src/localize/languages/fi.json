@@ -16,6 +16,8 @@
         "missing": "Listaa ei löydy",
         "no_list": "Valitussa entiteetissä ei ole listaa",
         "unavailable": "Lista ei ole juuri nyt saatavilla",
+        "unread_calendars": "{n} kalenteria ei voi lukea",
+        "unread_calendars_one": "Yhtä kalenteria ei voi lukea",
         "empty": "Lista on tyhjä",
         "more": "+ {n} muuta",
         "less": "Näytä vähemmän",

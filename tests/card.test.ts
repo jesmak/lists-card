@@ -902,6 +902,49 @@ describe("a calendar", () => {
         ]);
     });
 
+    const UNREAD = ".unread > span, .unread .look-ids > div";
+
+    it("takes null for events that couldn't be fetched, and keeps those it had until they can be again", async () => {
+        const { hass, send } = calendarHass();
+        const element = await card(hass, { lists: [{ entity: "calendar.home", entities: ["calendar.holidays"] }] });
+        const events = [{ summary: "Dentist", start: day(2), end: day(3) }];
+        const answer = async (entity: string, of: unknown) => {
+            send.get(entity)!({ events: of });
+            await element.updateComplete;
+        };
+        await answer("calendar.home", events);
+        await answer("calendar.holidays", null);
+        expect(texts(element, ".ti")).toEqual(["Dentist"]);
+        expect(texts(element, UNREAD)).toEqual(["One calendar can't be read", "calendar.holidays"]);
+        await answer("calendar.home", null);
+        expect(texts(element, ".ti")).toEqual(["Dentist"]);
+        expect(texts(element, UNREAD)[0]).toBe("2 calendars can't be read");
+        await answer("calendar.home", events);
+        await answer("calendar.holidays", []);
+        expect(texts(element, UNREAD)).toEqual([]);
+    });
+
+    it("asks a calendar again once its entity comes to be", async () => {
+        const refuse = ["calendar.holidays"];
+        const { hass, send, asked } = calendarHass(refuse);
+        const element = await card(
+            { ...hass, states: { ...hass.states, "calendar.holidays": undefined } },
+            { lists: [{ entity: "calendar.home", entities: ["calendar.holidays"] }] },
+        );
+        send.get("calendar.home")!({ events: [] });
+        await new Promise((resolve) => setTimeout(resolve));
+        await element.updateComplete;
+        expect(texts(element, UNREAD)[1]).toBe("calendar.holidays");
+        refuse.pop();
+        element.hass = hass;
+        await element.updateComplete;
+        expect(asked).toHaveLength(3);
+        send.get("calendar.holidays")!({ events: [{ summary: "Holiday", start: day(1), end: day(2) }] });
+        await element.updateComplete;
+        expect(texts(element, ".ti")).toEqual(["Holiday"]);
+        expect(texts(element, UNREAD)).toEqual([]);
+    });
+
     it("shows what the calendars it could read hold, and says so when it could read none", async () => {
         const some = calendarHass(["calendar.holidays"]);
         const element = await card(some.hass, { lists: [{ entity: "calendar.home", entities: ["calendar.holidays"] }] });
@@ -909,6 +952,7 @@ describe("a calendar", () => {
         await new Promise((resolve) => setTimeout(resolve));
         await element.updateComplete;
         expect(texts(element, ".ti")).toEqual(["Dentist"]);
+        expect(texts(element, UNREAD)).toEqual(["One calendar can't be read", "calendar.holidays"]);
 
         const none = calendarHass(["calendar.home"]);
         const empty = await card(none.hass, { lists: [{ entity: "calendar.home" }] });

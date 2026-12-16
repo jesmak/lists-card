@@ -761,6 +761,8 @@ var en_default = {
     missing: "List not found",
     no_list: "The selected entity has no list",
     unavailable: "The list is not available right now",
+    unread_calendars: "{n} calendars can't be read",
+    unread_calendars_one: "One calendar can't be read",
     empty: "Nothing on the list",
     more: "+ {n} more",
     less: "Show less",
@@ -905,6 +907,8 @@ var fi_default = {
     missing: "Listaa ei l\xF6ydy",
     no_list: "Valitussa entiteetiss\xE4 ei ole listaa",
     unavailable: "Lista ei ole juuri nyt saatavilla",
+    unread_calendars: "{n} kalenteria ei voi lukea",
+    unread_calendars_one: "Yht\xE4 kalenteria ei voi lukea",
     empty: "Lista on tyhj\xE4",
     more: "+ {n} muuta",
     less: "N\xE4yt\xE4 v\xE4hemm\xE4n",
@@ -2471,6 +2475,8 @@ var ListsCard = class extends i4 {
     this.refusedFor = "";
     this.focusEditor = false;
     this.subscriptions = /* @__PURE__ */ new Map();
+    /** The entities whose subscription was refused, by its key, each as it was then, so it is asked again once it changes. */
+    this.turnedDown = /* @__PURE__ */ new Map();
     this.tickTimers = /* @__PURE__ */ new Map();
     this.lists = [];
     /** A month's heading in the viewer's language, such as "Marraskuu", with its year when that isn't this one. */
@@ -2651,22 +2657,32 @@ var ListsCard = class extends i4 {
         this.todos.delete(key.slice(TODO_PREFIX.length));
         this.events.delete(key);
         this.failed.delete(key);
+        this.turnedDown.delete(key);
       }
     }
     for (const [key, message2] of wanted) {
-      if (this.subscriptions.has(key)) {
+      const entity = message2.entity_id;
+      const changed = this.turnedDown.has(key) && this.turnedDown.get(key) !== this.hass?.states[entity];
+      if (this.subscriptions.has(key) && !changed) {
         continue;
       }
+      this.turnedDown.delete(key);
       const subscription = connection.subscribeMessage((answer) => {
+        const unread = message2.type !== "todo/item/subscribe" && !Array.isArray(answer?.events);
+        if (unread !== this.failed.has(key)) {
+          const failed = new Set(this.failed);
+          this.failed = unread ? failed.add(key) : (failed.delete(key), failed);
+        }
         if (message2.type === "todo/item/subscribe") {
-          this.todos = new Map(this.todos).set(message2.entity_id, Array.isArray(answer?.items) ? answer.items : []);
-        } else {
-          this.events = new Map(this.events).set(key, Array.isArray(answer?.events) ? answer.events : []);
+          this.todos = new Map(this.todos).set(entity, Array.isArray(answer?.items) ? answer.items : []);
+        } else if (!unread) {
+          this.events = new Map(this.events).set(key, answer.events);
         }
       }, message2);
       subscription.catch(() => {
         if (this.subscriptions.get(key) === subscription) {
           this.failed = new Set(this.failed).add(key);
+          this.turnedDown.set(key, this.hass?.states[entity]);
         }
       });
       this.subscriptions.set(key, subscription);
@@ -2695,7 +2711,8 @@ var ListsCard = class extends i4 {
     if ((previous.locale?.language ?? previous.language) !== (this.hass.locale?.language ?? this.hass.language)) {
       return true;
     }
-    return this.config.lists.some(({ entity }) => previous.states[entity] !== this.hass?.states[entity]);
+    const entities = this.config.lists.flatMap((list) => isCalendarList(list) ? calendarEntities(list) : [list.entity]);
+    return entities.some((entity) => previous.states[entity] !== this.hass?.states[entity]);
   }
   willUpdate() {
     if (!this.hass || !this.config) {
@@ -2707,7 +2724,7 @@ var ListsCard = class extends i4 {
     this.lists = this.config.lists.map((config, index) => {
       const entity = this.hass?.states[config.entity];
       const name = config.name || entity && this.hass?.formatEntityName?.(entity, [{ type: "device" }, { type: "entity" }]) || entity?.attributes.friendly_name || config.entity;
-      const { items, loading } = isTodoList(config) ? {
+      const { items, loading, unread } = isTodoList(config) ? {
         items: this.todoItems(config.entity),
         loading: !this.todos.has(config.entity) && !this.failed.has(todoKey(config.entity))
       } : isCalendarList(config) ? this.calendarItems(config) : { items: readItems(entity, config), loading: false };
@@ -2725,7 +2742,7 @@ var ListsCard = class extends i4 {
       );
       const keys = (of) => of ? of.groups.flatMap((group) => group.items.map((item) => item.key)) : [];
       const fitted = fit && colored ? (limit) => keys(arrangeBy({ ...config, limit })) : void 0;
-      return { config, name, arranged, whole: unlimited, loading, extra, cut: limited2 || void 0, within: fitted };
+      return { config, name, arranged, unread, whole: unlimited, loading, extra, cut: limited2 || void 0, within: fitted };
     });
   }
   /**
@@ -2743,7 +2760,8 @@ var ListsCard = class extends i4 {
       items: read2.length ? read2.flatMap(
         ([entity, key]) => calendarItems(this.events.get(key), entity).map((item) => ({ ...item, color: colorOf(list, entity) }))
       ) : void 0,
-      loading: false
+      loading: false,
+      unread: keys.filter(([, key]) => this.failed.has(key)).map(([entity]) => entity)
     };
   }
   /** A to-do list's items, those just ticked still where they were, or undefined until they have come. */
@@ -3028,12 +3046,12 @@ var ListsCard = class extends i4 {
     const groups = list.arranged?.groups ?? [];
     const adding = this.newEditor(list.config);
     if (groups.length === 0) {
-      return b2`${adding}${adding === A ? this.emptyNote(list) : A}`;
+      return b2`${adding}${this.unreadLine(list)}${adding === A ? this.emptyNote(list) : A}`;
     }
     const out = (group) => this.leftOut(list, group);
     const rest = `${index} rest`;
     const left = list.config.hide_more ? 0 : groups.filter(out).reduce((sum, group) => sum + group.items.length, 0);
-    return b2`${adding}${groups.map((group) => {
+    return b2`${adding}${this.unreadLine(list)}${groups.map((group) => {
       const drawn = this.group(group, `${index} ${group.key}`, index, this.clearRow(list, group));
       return out(group) ? this.fold(this.expanded.has(rest), drawn) : drawn;
     })}${this.more(rest, left, "line", index)}`;
@@ -3047,7 +3065,19 @@ var ListsCard = class extends i4 {
     const items = list.arranged?.groups.flatMap((group2) => group2.items) ?? [];
     const group = { key: "list", name: list.name, tone: "plain", items };
     const empty = list.loading || items.length > 0 ? A : this.emptyNote(list);
-    return this.group(group, `${index} list`, index, b2`${empty}${this.clearRow(list, group)}`);
+    return this.group(group, `${index} list`, index, b2`${empty}${this.clearRow(list, group)}`, this.unreadLine(list));
+  }
+  /** Over the events of a calendar list that could read only some of its calendars: how many it couldn't, with their IDs. */
+  unreadLine({ arranged, unread = [] }) {
+    if (!arranged || unread.length === 0) {
+      return A;
+    }
+    const text2 = unread.length === 1 ? this.text("common.unread_calendars_one") : this.text("common.unread_calendars", { n: unread.length });
+    return b2`<div class="unread">
+            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+            <span>${text2}</span>
+            ${idsInfo(unread)}
+        </div>`;
   }
   /** In place of a list's items: that it has none, or on a card with several lists, why this one can't be read. */
   emptyNote(list) {
@@ -3085,14 +3115,15 @@ var ListsCard = class extends i4 {
             ${open ? this.text("common.less") : this.text("common.more", { n: left })}
         </button>`;
   }
-  group(group, key, list, rest) {
+  group(group, key, list, rest, lead = A) {
     const shown = this.lists[list];
     const out = key !== `${list} list` && this.leftOut(shown, group);
     const left = shown.config.hide_more || out ? 0 : group.items.filter((item) => shown.extra.has(item.key)).length;
     const opened = this.expanded.has(key) || out && this.expanded.has(`${list} rest`);
     let before = false;
-    const items = b2`<div class="items">
-            ${c4(
+    const items = b2`${lead}
+            <div class="items">
+                ${c4(
       group.items,
       (item) => item.key,
       (item) => {
@@ -3102,7 +3133,7 @@ var ListsCard = class extends i4 {
         return extra ? this.fold(opened, drawn, "extra") : drawn;
       }
     )}
-        </div>`;
+            </div>`;
     const more = this.more(key, left, group.name === void 0 ? "line" : "head", list);
     const panel = this.panels() ? "panel" : "";
     if (group.name === void 0) {
@@ -4548,6 +4579,21 @@ var ListsCard = class extends i4 {
                     line-height: inherit;
                 }
 
+                .unread {
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    font-size: 12px;
+                    line-height: 20px;
+                    color: var(--secondary-text-color);
+                    --mdc-icon-size: 16px;
+                }
+
+                .unread > ha-icon {
+                    flex: none;
+                    display: flex;
+                }
+
                 /* Under a list's name it has the room an item has. */
                 .grp .look-message {
                     padding: 3px 0 6px;
@@ -4596,6 +4642,12 @@ var ListsCard = class extends i4 {
                     overflow: hidden;
                     margin-inline: -6px;
                     padding-inline: 6px;
+                }
+
+                /* In a narrow card there are only 4 px before the scrollbar, and reaching past them would scroll sideways. */
+                .narrow .fold-in:not(.panel *) {
+                    margin-inline-end: -4px;
+                    padding-inline-end: 4px;
                 }
 
                 /* Held to a height, the texts keep to one line and the lists scroll, measured the same whether they do or not. */
