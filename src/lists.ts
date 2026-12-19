@@ -334,9 +334,34 @@ export function fitCounts(
     return counts;
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** A date formatter for a language and options, made once and kept, as making one costs far more than using it. */
+export function dateFormat(language: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    const key = `${language} ${JSON.stringify(options)}`;
+    let format = dateFormats.get(key);
+    if (!format) {
+        format = new Intl.DateTimeFormat(language, options);
+        dateFormats.set(key, format);
+    }
+    return format;
+}
+
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
+
+/** A relative time formatter for a language, such as "tomorrow", made once and kept. */
+export function relativeFormat(language: string): Intl.RelativeTimeFormat {
+    let format = relativeFormats.get(language);
+    if (!format) {
+        format = new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" });
+        relativeFormats.set(language, format);
+    }
+    return format;
+}
+
 /** A time's day in a time zone, the browser's when none is given, as days since the epoch. */
 export function zoneDay(time: number, timeZone?: string): number {
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(time);
+    const parts = dateFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(time);
     const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
     return Date.UTC(part("year"), part("month") - 1, part("day")) / DAY_MS;
 }

@@ -1302,8 +1302,27 @@ function fitCounts(totals, room, tall, refused = () => false) {
   }
   return counts;
 }
+var dateFormats = /* @__PURE__ */ new Map();
+function dateFormat(language, options) {
+  const key = `${language} ${JSON.stringify(options)}`;
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, options);
+    dateFormats.set(key, format);
+  }
+  return format;
+}
+var relativeFormats = /* @__PURE__ */ new Map();
+function relativeFormat(language) {
+  let format = relativeFormats.get(language);
+  if (!format) {
+    format = new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" });
+    relativeFormats.set(language, format);
+  }
+  return format;
+}
 function zoneDay(time, timeZone) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(time);
+  const parts = dateFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(time);
   const part = (type) => Number(parts.find((p4) => p4.type === type)?.value);
   return Date.UTC(part("year"), part("month") - 1, part("day")) / DAY_MS;
 }
@@ -2481,9 +2500,9 @@ var ListsCard = class extends i4 {
     this.lists = [];
     /** A month's heading in the viewer's language, such as "Marraskuu", with its year when that isn't this one. */
     this.monthName = (year, month) => {
-      const thisYear = Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: this.timeZone() }).format(Date.now()));
+      const thisYear = Number(dateFormat("en", { year: "numeric", timeZone: this.timeZone() }).format(Date.now()));
       const options = year === thisYear ? { month: "long" } : { month: "long", year: "numeric" };
-      const name = new Intl.DateTimeFormat(this.language(), { ...options, timeZone: "UTC" }).format(Date.UTC(year, month, 1));
+      const name = dateFormat(this.language(), { ...options, timeZone: "UTC" }).format(Date.UTC(year, month, 1));
       return name.charAt(0).toLocaleUpperCase(this.language()) + name.slice(1);
     };
     /**
@@ -3400,13 +3419,13 @@ var ListsCard = class extends i4 {
     return ICON_NAME.test(item.icon) ? b2`<ha-icon class=${classes} icon=${item.icon}></ha-icon>` : b2`<span class="emoji ${classes}">${item.icon}</span>`;
   }
   format(when, options) {
-    return new Intl.DateTimeFormat(this.language(), { ...options, timeZone: when.allDay ? "UTC" : this.timeZone() });
+    return dateFormat(this.language(), { ...options, timeZone: when.allDay ? "UTC" : this.timeZone() });
   }
   year(when) {
     return this.format(when, { year: "numeric" }).format(when.time);
   }
   thisYear() {
-    return new Intl.DateTimeFormat(this.language(), { year: "numeric", timeZone: this.timeZone() }).format(Date.now());
+    return dateFormat(this.language(), { year: "numeric", timeZone: this.timeZone() }).format(Date.now());
   }
   /** The date's parts for a text: day and month, the year when it isn't this one, the time when the date has one. */
   dateOptions(when, ...also) {
@@ -3434,7 +3453,7 @@ var ListsCard = class extends i4 {
     }
     const away = dayOf(start, this.timeZone()) - zoneDay(Date.now(), this.timeZone());
     if (away === 0 || away < 0 && item.tone === "warning") {
-      const relative = new Intl.RelativeTimeFormat(this.language(), { numeric: "auto", style: "short" }).format(away, "day");
+      const relative = relativeFormat(this.language()).format(away, "day");
       return start.allDay || away !== 0 ? relative : `${relative} ${this.format(start, { hour: "numeric", minute: "2-digit" }).format(start.time)}`;
     }
     return this.format(start, { weekday: "short", ...this.dateOptions(start) }).format(start.time);
