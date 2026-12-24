@@ -2,8 +2,7 @@
  * lists-card: any list an entity holds, such as tasks, events or notices. Each list says where its items are and which
  * of their keys the card reads. One list is grouped by its items' dates (over, going on, to come), by one of their keys,
  * or not at all. Several lists are a group each. The card follows its content on whole rows, its lists scrolling past
- * `list_rows`. Held to a height, the header stays and the lists scroll under it. The line layout is one row with the
- * first item alone, which opens the whole card in a dialog over it.
+ * `list_rows`. Held to a height, the header stays and the lists scroll under it.
  *
  * The card shows what its sources give and remembers nothing itself. What it changes are to-do lists: an item ticked,
  * added, edited, moved or deleted.
@@ -18,7 +17,6 @@ import "./editor";
 import { ScrollFade, fadeStyles } from "./fade";
 import type { HassEntity, HomeAssistant } from "./hass";
 import {
-    DAY_MS,
     arrange,
     calendarEntities,
     calendarItems,
@@ -37,19 +35,7 @@ import {
     zoneDay,
 } from "./lists";
 import { browserLanguage, translate } from "./localize/localize";
-import {
-    idsInfo,
-    lookDialog,
-    lookHeader,
-    lookLine,
-    lookMessage,
-    lookScroll,
-    markBar,
-    nothingToShow,
-    placeDialog,
-    problem,
-    revealIn,
-} from "./look";
+import { idsInfo, lookHeader, lookMessage, lookScroll, markBar, nothingToShow, problem, revealIn } from "./look";
 import {
     cardSize,
     filledHeights,
@@ -65,7 +51,7 @@ import {
 } from "./list-size";
 import { draftOf, hasFeature, moveTarget, saveData } from "./todo";
 import type { Draft, TodoFeature } from "./todo";
-import { BUCKETS, EDITING, GROUP_LOOKS, HEADINGS, LAYOUTS, POPUP_LAYOUTS, TEXT_MODES } from "./types";
+import { BUCKETS, EDITING, GROUP_LOOKS, HEADINGS, LAYOUTS, TEXT_MODES } from "./types";
 import type {
     Arranged,
     Bucket,
@@ -107,8 +93,6 @@ interface Shown {
     cut?: Arranged;
     /** With `limit: fit`, the keys of the items a limit of that many would show. */
     within?: (limit: number) => string[];
-    /** The item the line shows: the list's first in the order of its time groups, ticked ones aside. */
-    first?: Placed;
 }
 
 /** A ticked to-do item, by its list's entity and its uid: as it was, which keeps its place and its date, and whether it is shown done. */
@@ -142,9 +126,6 @@ interface Editing extends Draft {
  * header the same rows hold a timeline's item with its label too. An item with more scrolls.
  */
 const MIN_ROWS = 3;
-
-/** The options that are the line's own, or its place's on the dashboard, and not those of the whole card it opens. */
-const LINE_OPTIONS = ["layout", "popup_layout", "show_item_title", "rows", "height", "grid_options", "layout_options", "visibility"];
 
 /** Under this width the card's padding is 12 px. */
 const NARROW_PX = 400;
@@ -203,9 +184,6 @@ export class ListsCard extends LitElement {
 
     private lists: Shown[] = [];
     private resizes?: ResizeObserver;
-    /** Follows the size of the dialog the line has open, and the whole card in it. */
-    private dialogResizes?: ResizeObserver;
-    private inner?: ListsCard;
     private frame?: number;
     private slideTimer?: number;
     private dayTimer?: number;
@@ -251,9 +229,6 @@ export class ListsCard extends LitElement {
         if (config.layout != null && !LAYOUTS.includes(config.layout)) {
             throw invalid("invalid_layout");
         }
-        if (config.popup_layout != null && !POPUP_LAYOUTS.includes(config.popup_layout)) {
-            throw invalid("invalid_popup_layout");
-        }
         if (config.text != null && !TEXT_MODES.includes(config.text)) {
             throw invalid("invalid_text");
         }
@@ -267,12 +242,10 @@ export class ListsCard extends LitElement {
         if (removed.length > 0) {
             throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
         }
-        // A line is one row whatever these say.
-        const line = config.layout === "line";
-        if (!line && !validRows(config, MIN_ROWS)) {
+        if (!validRows(config, MIN_ROWS)) {
             throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(MIN_ROWS)));
         }
-        if (!line && !validHeight(config, MIN_ROWS)) {
+        if (!validHeight(config, MIN_ROWS)) {
             throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(MIN_ROWS))));
         }
         if (!validListRows(config)) {
@@ -283,12 +256,7 @@ export class ListsCard extends LitElement {
         }
         // A quoted "false" would otherwise count as set, and a number as a title or an icon would fail later.
         const typed = (value: unknown, type: string) => value == null || typeof value === type;
-        if (
-            !typed(config.title, "string") ||
-            !typed(config.icon, "string") ||
-            !typed(config.hide_scrollbar, "boolean") ||
-            !typed(config.show_item_title, "boolean")
-        ) {
+        if (!typed(config.title, "string") || !typed(config.icon, "string") || !typed(config.hide_scrollbar, "boolean")) {
             throw invalid("invalid_configuration");
         }
         // What was measured and opened belongs to the lists as they were.
@@ -300,20 +268,17 @@ export class ListsCard extends LitElement {
     }
 
     public getCardSize(): number {
-        return this.isLine() ? 2 : cardSize(this.config ?? {}, this.hasHeader() ? 1 : 0);
+        return cardSize(this.config ?? {}, this.hasHeader() ? 1 : 0);
     }
 
     /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
     public getGridOptions(): Record<string, unknown> {
-        if (this.isLine()) {
-            return { columns: 12, min_columns: 6, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 };
-        }
         const rows = gridRows(this.config ?? {});
         return { columns: 12, min_columns: 6, max_columns: 12, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
     }
 
     private hasHeader(): boolean {
-        return Boolean(this.config?.title || this.config?.icon || this.addTarget() || this.inDialog());
+        return Boolean(this.config?.title || this.config?.icon || this.addTarget());
     }
 
     /** The list the header's + adds to: the card's only list, when it is a to-do list that takes new items. */
@@ -328,15 +293,6 @@ export class ListsCard extends LitElement {
 
     private layoutMode(): Layout {
         return this.config?.layout ?? "rows";
-    }
-
-    private isLine(): boolean {
-        return this.layoutMode() === "line";
-    }
-
-    /** Whether this is the whole card a line has opened. */
-    private inDialog(): boolean {
-        return this.hasAttribute("in-dialog");
     }
 
     private textMode(): TextMode {
@@ -369,9 +325,6 @@ export class ListsCard extends LitElement {
         this.ticking = new Map();
         this.editing = undefined;
         this.asking = new Set();
-        this.stopFollowing();
-        // Off the page a dialog keeps its open attribute, and would come back open but no longer placed over the line.
-        this.renderRoot.querySelector<HTMLDialogElement>("dialog[open]")?.close();
     }
 
     /**
@@ -441,20 +394,14 @@ export class ListsCard extends LitElement {
         }
     }
 
-    /** When the next event on a line ends, which changes what the line shows. */
-    private nextEnd = Infinity;
-
-    /**
-     * The items change buckets when the day does, and a line moves on when an event ends, with no change in any entity, so
-     * the card is drawn again then.
-     */
+    /** The items change buckets when the day does, with no change in any entity, so the card is drawn again then. */
     private watchDay(): void {
         window.clearInterval(this.dayTimer);
         let day = zoneDay(Date.now(), this.timeZone());
         // Asked once a minute, which holds in every time zone and over a clock change, where a timer set for midnight doesn't.
         this.dayTimer = window.setInterval(() => {
             const now = zoneDay(Date.now(), this.timeZone());
-            if (now !== day || Date.now() >= this.nextEnd) {
+            if (now !== day) {
                 day = now;
                 this.requestUpdate();
             }
@@ -518,35 +465,8 @@ export class ListsCard extends LitElement {
             const keys = (of: Arranged | false | undefined) =>
                 of ? of.groups.flatMap((group) => group.items.map((item) => item.key)) : [];
             const fitted = fit && colored ? (limit: number) => keys(arrangeBy({ ...config, limit })) : undefined;
-            const first = this.isLine() && colored ? this.firstItem(colored, config, names) : undefined;
-            return { config, name, arranged, unread, whole: unlimited, loading, extra, cut: limited || undefined, within: fitted, first };
+            return { config, name, arranged, unread, whole: unlimited, loading, extra, cut: limited || undefined, within: fitted };
         });
-        const ends = this.isLine() ? this.lists.flatMap(({ whole }) => whole?.groups.flatMap(({ items }) => items) ?? []) : [];
-        const now = Date.now();
-        this.nextEnd = ends.reduce((next, { end }) => (end && !end.allDay && end.time > now ? Math.min(next, end.time) : next), Infinity);
-    }
-
-    /**
-     * The item the line shows. The list's groups only decide the order here, as on a card with several lists, so one
-     * grouped by month starts with what is nearest too, and not with its oldest month. A limit for the past still holds.
-     * An event that is over gives way to anything that isn't.
-     */
-    private firstItem(items: Item[], list: ListConfig, names: Record<Bucket, string>): Placed | undefined {
-        const { groups } = arrange(items, { ...list, limit: undefined }, Date.now(), names, { timeZone: this.timeZone(), whole: true });
-        const open = groups.flatMap((group) => group.items).filter((item) => item.bucket !== "done");
-        return open.find((item) => !this.isOver(list, item)) ?? open[0];
-    }
-
-    /**
-     * Whether an event has ended, earlier today too. An item with one date only never has, as that may be the day a task is
-     * due, nor has one on a list whose past is late and not over.
-     */
-    private isOver({ before }: ListConfig, { start, end }: Item): boolean {
-        if (!start || !end || before?.tone === "warning" || before?.tone === "highlight") {
-            return false;
-        }
-        const now = Date.now();
-        return end.allDay ? dayOf(end) < zoneDay(now, this.timeZone()) : end.time <= now;
     }
 
     /**
@@ -736,13 +656,6 @@ export class ListsCard extends LitElement {
         if (!this.isConnected) {
             return;
         }
-        if (this.isLine()) {
-            // One row, whatever it holds, with nothing to measure.
-            if (this.inner) {
-                this.inner.hass = this.hass;
-            }
-            return;
-        }
         const card = this.renderRoot.querySelector("ha-card");
         if (card) {
             this.resizes?.observe(card);
@@ -784,9 +697,6 @@ export class ListsCard extends LitElement {
         if (!this.hass || !this.config) {
             return nothing;
         }
-        if (this.isLine()) {
-            return this.renderLine();
-        }
         const trouble = this.trouble();
         if (trouble) {
             return this.renderProblem(trouble);
@@ -805,238 +715,18 @@ export class ListsCard extends LitElement {
         `;
     }
 
-    /**
-     * What keeps the whole card from showing anything: no lists yet, or an only list that can't be read. The line has no
-     * room to say it for each list, so there it is also that none of several can be read.
-     */
-    private trouble(beside = false): TemplateResult | undefined {
+    /** What keeps the whole card from showing anything: no lists yet, or an only list that can't be read. */
+    private trouble(): TemplateResult | undefined {
         if (this.lists.length === 0) {
-            return problem("setup", this.text("common.no_lists"), { beside });
+            return problem("setup", this.text("common.no_lists"));
         }
         const [only] = this.lists;
-        if ((this.lists.length > 1 && !beside) || this.lists.some((list) => list.loading || list.arranged)) {
+        if (this.lists.length > 1 || only.loading || only.arranged) {
             return undefined;
         }
         const { kind, text, ids } = this.unreadable(only);
-        return problem(kind, text, { ids, beside });
+        return problem(kind, text, { ids });
     }
-
-    // ---- The line ----
-
-    /**
-     * The first item of the first list that has one: its title and date over its label and text, or without the title,
-     * its text on both lines. Its tick is a button of its own over the one that covers the line and opens the whole card.
-     */
-    private renderLine(): TemplateResult {
-        // The dialog is there whatever the line shows, so an open one stays when the lists can't be read for a moment.
-        return html`<ha-card class="as-line">
-                <div class="look-line look-line-inset">${this.trouble(true) ?? this.lineContent()}</div>
-            </ha-card>
-            <dialog
-                class="look-dialog"
-                aria-label=${this.config?.title?.trim() || this.text("common.name")}
-                @animationend=${this.wholeOpened}
-                @close=${this.wholeClosed}
-                @pointerdown=${this.wholePressed}
-                @click=${this.wholeClicked}
-            ></dialog>`;
-    }
-
-    private lineContent(): TemplateResult {
-        // A list still loading may have the first item, so nothing is shown of the lists after it.
-        const list = this.lists.find(({ loading, first }) => loading || first);
-        const unread = this.lineUnread();
-        // With nothing to show, the line speaks for the first list that could be read, as without trouble there is one.
-        const line = list?.first
-            ? this.lineItem(list.first, list, unread)
-            : this.lineEmpty(list ?? this.lists.find(({ arranged }) => arranged) ?? this.lists[0], unread);
-        return html`${line}${unread ? html`<ha-icon class="ln-unread" icon="mdi:help-circle-outline"></ha-icon>` : nothing}`;
-    }
-
-    private lineItem(item: Placed, { config }: Shown, unread: string): TemplateResult {
-        const done = item.uid !== undefined && this.shownDone(config, item);
-        const when = this.lineWhen(item);
-        const others = this.lineOthers(item);
-        const body = [item.label, item.text].filter(Boolean).join(" · ");
-        const untitled = this.config?.show_item_title === false && Boolean(item.text);
-        const whole = [item.title, this.longWhen(item), item.label, item.text].filter(Boolean).join("\n");
-        const icon = item.icon ?? this.config?.icon;
-        // The date is at the line's end, or on a narrow one before the text, so it is drawn in both and one is hidden.
-        const date = when ? html`<span class="when">${when}</span>` : nothing;
-        const leadDate = when ? html`<span class="ln-lead">${date}${body ? " · " : nothing}</span>` : nothing;
-        const end =
-            when || others
-                ? html`<div class="ln-end">
-                      ${date}${when && others ? html`<span> · </span>` : nothing}${others ? html`<span>+${others}</span>` : nothing}
-                  </div>`
-                : nothing;
-        return html`${this.lineCover(whole, [item.title, when].filter(Boolean).join(", "), unread)}
-            <div class="ln tone-${item.tone} ${done ? "done" : ""}">
-                ${this.accent(item)}
-                ${
-                    item.uid !== undefined && this.canTick(config)
-                        ? html`<span class="ln-tick">${this.tickBox(config, item, done)}</span>`
-                        : icon
-                          ? html`<span class="look-disc">${this.icon({ ...item, icon })}</span>`
-                          : nothing
-                }
-                <div class="ln-text">
-                    <div class="ln-first">
-                        ${untitled ? html`<div class="ln-body">${leadDate}${body}</div>` : html`<div class="ln-title ${body ? "" : "alone"}">${item.title}</div>`}
-                        ${end}
-                    </div>
-                    ${untitled ? nothing : html`<div class="ln-sub ${body ? "" : "bare"}">${leadDate}${body}</div>`}
-                </div>
-            </div>`;
-    }
-
-    /** The line while its lists load, with only the card's icon, or when they have nothing to show, which it says. */
-    private lineEmpty({ config, loading }: Shown, unread: string): TemplateResult {
-        const text = loading ? "" : config.empty || this.text("common.empty");
-        return html`${this.lineCover(text, text || this.text("common.name"), unread)}
-            <div class="ln">
-                <span class="look-disc"><ha-icon icon=${this.config?.icon || this.emptyIcon(config)}></ha-icon></span>
-                <div class="ln-text"><div class="ln-empty">${text}</div></div>
-            </div>`;
-    }
-
-    /** The button under all of the line but the tick, which opens the whole card. Its texts also say what can't be read. */
-    private lineCover(title: string, label: string, unread: string): TemplateResult {
-        return html`<button
-            class="cover"
-            title=${[title, unread].filter(Boolean).join("\n")}
-            aria-label=${[label, unread].filter(Boolean).join(", ")}
-            aria-haspopup="dialog"
-            @click=${this.openWhole}
-        ></button>`;
-    }
-
-    /** How many of the card's lists can't be read, and how many calendars of those that can. The card it opens says which. */
-    private lineUnread(): string {
-        const lists = this.lists.filter(({ loading, arranged }) => !loading && !arranged).length;
-        const calendars = this.lists.reduce((sum, { arranged, unread }) => sum + (arranged && unread ? unread.length : 0), 0);
-        return [
-            lists > 0 && this.countText("common.unread_lists", lists),
-            calendars > 0 && this.countText("common.unread_calendars", calendars),
-        ]
-            .filter(Boolean)
-            .join(", ");
-    }
-
-    private countText(key: string, n: number): string {
-        return n === 1 ? this.text(`${key}_one`) : this.text(key, { n });
-    }
-
-    /**
-     * How many items wait beside the one the line shows. They are counted as beside the title, but what is over is left out
-     * however the list is grouped, as the line always goes by time. A list with `hide_more` says nothing of them.
-     */
-    private lineOthers(shown: Placed): number {
-        return this.lists
-            .filter((list) => !list.config.hide_more)
-            .reduce((sum, list) => {
-                const waiting = (list.whole?.groups ?? [])
-                    .flatMap((group) => group.items)
-                    .filter((item) => this.waits(list, item, true) && !this.isOver(list.config, item));
-                return sum + waiting.filter((item) => list.first !== shown || item.key !== shown.key).length;
-            }, 0);
-    }
-
-    /** When the item is, shorter than in rows: tomorrow by name, a period of several days without its times, and any other by its start. */
-    private lineWhen(item: Placed): string {
-        const start = item.start ?? item.end;
-        if (!start) {
-            return "";
-        }
-        const day = (when: When): When => ({ time: dayOf(when, this.timeZone()) * DAY_MS, allDay: true });
-        // What ends at midnight ends on the day before it.
-        const timed = item.end && !item.end.allDay && item.end.time > start.time;
-        const end = item.end && timed ? { ...item.end, time: item.end.time - 1 } : (item.end ?? start);
-        const [first, last] = [day(start), day(end)];
-        return last.time > first.time
-            ? this.whenText({ ...item, start: first, end: last })
-            : this.whenText({ ...item, start, end: undefined }, true);
-    }
-
-    private readonly openWhole = (): void => {
-        const dialog = this.renderRoot.querySelector<HTMLDialogElement>(".look-dialog");
-        if (!dialog || dialog.open || !this.config) {
-            return;
-        }
-        const own = Object.fromEntries(Object.entries(this.config).filter(([key]) => !LINE_OPTIONS.includes(key)));
-        const inner = document.createElement("lists-card") as ListsCard;
-        inner.toggleAttribute("in-dialog", true);
-        inner.setConfig({ ...own, layout: this.config.popup_layout } as ListsCardConfig);
-        inner.hass = this.hass;
-        this.inner = inner;
-        dialog.replaceChildren(inner);
-        dialog.showModal();
-        this.place();
-        this.dialogResizes = new ResizeObserver(this.place);
-        this.dialogResizes.observe(dialog);
-        window.addEventListener("resize", this.place);
-        window.addEventListener("scroll", this.place, true);
-    };
-
-    /** Over the line, where it stays through scrolls and resizes. */
-    private readonly place = (): void => {
-        const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog[open]");
-        const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
-        if (dialog && card) {
-            placeDialog(dialog, card);
-        }
-    };
-
-    private stopFollowing(): void {
-        this.dialogResizes?.disconnect();
-        window.removeEventListener("resize", this.place);
-        window.removeEventListener("scroll", this.place, true);
-    }
-
-    private readonly wholeClosed = (): void => {
-        this.stopFollowing();
-        this.inner = undefined;
-        this.renderRoot.querySelector(".look-dialog")?.replaceChildren();
-        this.renderRoot.querySelector<HTMLElement>(".cover")?.focus();
-    };
-
-    /** The dialog opens a little smaller than it is, so a list that shows what fits is measured again at its full size. */
-    private readonly wholeOpened = (): void => this.inner?.requestUpdate();
-
-    /** Whether the last press began on the backdrop. One that selects text in the dialog may end there, which is a click too. */
-    private pressedOutside = false;
-
-    private readonly wholePressed = (event: PointerEvent): void => {
-        this.pressedOutside = this.outsideWhole(event);
-    };
-
-    /** A tap on the backdrop closes the dialog. */
-    private readonly wholeClicked = (event: MouseEvent): void => {
-        if (this.pressedOutside && this.outsideWhole(event)) {
-            (event.currentTarget as HTMLDialogElement).close();
-        }
-    };
-
-    private outsideWhole({ target, currentTarget, clientX, clientY }: MouseEvent): boolean {
-        const box = (currentTarget as HTMLElement).getBoundingClientRect();
-        return target === currentTarget && (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom);
-    }
-
-    private closeButton(): TemplateResult | typeof nothing {
-        if (!this.inDialog()) {
-            return nothing;
-        }
-        return html`<button
-            class="ibtn hd-close"
-            title=${this.text("common.close")}
-            aria-label=${this.text("common.close")}
-            @click=${() => this.closest("dialog")?.close()}
-        >
-            <ha-icon icon="mdi:close"></ha-icon>
-        </button>`;
-    }
-
-    // ---- The whole card ----
 
     /** Why a list can't be read, with the entities that is about: they don't exist, have no list, or have no data right now. */
     private unreadable({ config }: Shown): { kind: "missing" | "unavailable"; text: string; ids: string[] } {
@@ -1053,14 +743,14 @@ export class ListsCard extends LitElement {
     }
 
     private renderProblem(trouble: TemplateResult): TemplateResult {
-        const header = this.config?.title || this.config?.icon || this.inDialog();
+        const header = this.config?.title || this.config?.icon;
         return html`<ha-card style=${this.cardStyle()} class=${this.cardClass()}>
-            ${header ? this.headerRow(this.closeButton()) : nothing}${trouble}
+            ${header ? this.headerRow() : nothing}${trouble}
         </ha-card>`;
     }
 
     private header(): TemplateResult | typeof nothing {
-        return this.hasHeader() ? this.headerRow(html`${this.pill()} ${this.addButton()} ${this.closeButton()}`) : nothing;
+        return this.hasHeader() ? this.headerRow(html`${this.pill()} ${this.addButton()}`) : nothing;
     }
 
     private headerRow(end: TemplateResult | typeof nothing = nothing): TemplateResult {
@@ -1096,19 +786,16 @@ export class ListsCard extends LitElement {
     private pill(): TemplateResult | typeof nothing {
         const shown = (list: Shown) => (list.config.hide_more ? list.cut : list.whole)?.groups ?? [];
         const count = this.lists.reduce((sum, list) => {
-            return sum + shown(list).reduce((items, group) => items + group.items.filter((item) => this.waits(list, item)).length, 0);
+            const timed = (list.config.group ?? "time") === "time" && !isTodoList(list.config);
+            const late = (item: Placed) => item.tone === "warning" || item.tone === "highlight";
+            const counted = (item: Placed) => item.bucket !== "done" && !(timed && item.bucket === "before" && !late(item));
+            return sum + shown(list).reduce((items, group) => items + group.items.filter(counted).length, 0);
         }, 0);
         const lead = this.lists.length === 1 ? shown(this.lists[0])[0] : undefined;
         if (lead?.name && (lead.tone === "warning" || lead.tone === "highlight")) {
             return html`<span class="pill tone-${lead.tone}">${lead.items.length} ${lead.name.toLocaleLowerCase(this.language())}</span>`;
         }
         return count === 0 ? nothing : html`<span class="pill">${count}</span>`;
-    }
-
-    /** Whether an item is counted: not done, nor over in a list that goes by time unless its tone says it is late. */
-    private waits({ config }: Shown, item: Placed, byTime = (config.group ?? "time") === "time"): boolean {
-        const late = isTodoList(config) || item.tone === "warning" || item.tone === "highlight";
-        return item.bucket !== "done" && !(byTime && item.bucket === "before" && !late);
     }
 
     /** Whether a named group is a panel. Left to the card, it is one when the card has more than one such group. */
@@ -1167,9 +854,11 @@ export class ListsCard extends LitElement {
         if (!arranged || unread.length === 0) {
             return nothing;
         }
+        const text =
+            unread.length === 1 ? this.text("common.unread_calendars_one") : this.text("common.unread_calendars", { n: unread.length });
         return html`<div class="unread">
             <ha-icon icon="mdi:help-circle-outline"></ha-icon>
-            <span>${this.countText("common.unread_calendars", unread.length)}</span>
+            <span>${text}</span>
             ${idsInfo(unread)}
         </div>`;
     }
@@ -1186,15 +875,12 @@ export class ListsCard extends LitElement {
                 </div>
             </div>`;
         }
-        return nothingToShow(this.emptyIcon(list.config), list.config.empty || this.text("common.empty"));
-    }
-
-    private emptyIcon(list: ListConfig): string {
-        return isCalendarList(list)
+        const icon = isCalendarList(list.config)
             ? "mdi:calendar-blank-outline"
-            : isTodoList(list)
+            : isTodoList(list.config)
               ? "mdi:checkbox-marked-circle-outline"
               : "mdi:format-list-bulleted";
+        return nothingToShow(icon, list.config.empty || this.text("common.empty"));
     }
 
     /**
@@ -1437,8 +1123,6 @@ export class ListsCard extends LitElement {
         };
         const keys = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
-                // In a line's dialog the key would close the dialog too.
-                event.preventDefault();
                 this.editing = undefined;
             } else if (event.key === "Enter" && (event.target as HTMLElement).classList.contains("f-title")) {
                 void this.save();
@@ -1611,9 +1295,9 @@ export class ListsCard extends LitElement {
 
     /**
      * When the item is, as a short text: a period as its range, today as "today", a day in a bucket toned as a warning
-     * as how long ago it was, and any other day with its weekday. With `byName` tomorrow is a word too.
+     * as how long ago it was, and any other day with its weekday.
      */
-    private whenText(item: Placed, byName = false): string {
+    private whenText(item: Placed): string {
         const start = item.start ?? item.end;
         if (!start) {
             return "";
@@ -1626,9 +1310,9 @@ export class ListsCard extends LitElement {
             return this.format(start, start.allDay ? options : { weekday: "short", ...options }).formatRange(start.time, end.time);
         }
         const away = dayOf(start, this.timeZone()) - zoneDay(Date.now(), this.timeZone());
-        if (away === 0 || (byName && away === 1) || (away < 0 && item.tone === "warning")) {
+        if (away === 0 || (away < 0 && item.tone === "warning")) {
             const relative = relativeFormat(this.language()).format(away, "day");
-            return start.allDay || away < 0
+            return start.allDay || away !== 0
                 ? relative
                 : `${relative} ${this.format(start, { hour: "numeric", minute: "2-digit" }).format(start.time)}`;
         }
@@ -1996,8 +1680,6 @@ export class ListsCard extends LitElement {
             lookHeader,
             lookMessage,
             lookScroll,
-            lookLine,
-            lookDialog,
             css`
                 /*
                  * A column, so that with a height of its own, given in the options or by the dashboard's grid, the
@@ -2038,212 +1720,6 @@ export class ListsCard extends LitElement {
                 button.more.line:focus-visible {
                     outline-offset: -2px;
                     border-radius: 4px;
-                }
-
-                /* The line, one row high wherever it is, its padding the shared row's own. */
-                ha-card.as-line {
-                    display: block;
-                    height: 56px;
-                    padding: 0;
-                }
-
-                .as-line .look-line {
-                    position: relative;
-                    border-radius: var(--ha-card-border-radius, 12px);
-                }
-
-                .as-line .cover {
-                    position: absolute;
-                    inset: 0;
-                    padding: 0;
-                    border: 0;
-                    border-radius: inherit;
-                    background: none;
-                    cursor: pointer;
-                }
-
-                .as-line .cover:focus-visible {
-                    outline-offset: -2px;
-                }
-
-                /* What lies over the cover lets its clicks through, but for the tick. */
-                .ln {
-                    position: relative;
-                    flex: 1 1 auto;
-                    min-width: 0;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    pointer-events: none;
-                }
-
-                .ln.tone-warning {
-                    --look-state: var(--lc-warning);
-                }
-
-                .ln.tone-highlight {
-                    --look-state: var(--lc-highlight);
-                }
-
-                .ln.tone-dimmed > * {
-                    opacity: 0.6;
-                }
-
-                /* In the row's flow here, not beside an item that may slide. */
-                .ln > .acc {
-                    position: static;
-                    flex: none;
-                    height: 32px;
-                }
-
-                .ln-tick {
-                    flex: none;
-                    width: 32px;
-                    text-align: center;
-                    line-height: 0;
-                }
-
-                .ln-tick .tick {
-                    margin: 0;
-                    pointer-events: auto;
-                }
-
-                /* A finger needs more than the ring's 20 px. */
-                .ln-tick .tick::before {
-                    content: "";
-                    position: absolute;
-                    inset: -12px;
-                }
-
-                .ln-text {
-                    flex: 1 1 0;
-                    min-width: 0;
-                }
-
-                .ln-first {
-                    display: flex;
-                    align-items: baseline;
-                    gap: 10px;
-                }
-
-                .ln-title,
-                .ln-body {
-                    flex: 1 1 0;
-                    min-width: 0;
-                }
-
-                .ln-title,
-                .ln-sub {
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
-                }
-
-                .ln-title {
-                    font-size: 14px;
-                    font-weight: 500;
-                    line-height: 18px;
-                }
-
-                /* With nothing under it, a long title has both lines. */
-                .ln-title.alone {
-                    display: -webkit-box;
-                    -webkit-box-orient: vertical;
-                    -webkit-line-clamp: 2;
-                    white-space: normal;
-                    overflow-wrap: anywhere;
-                }
-
-                .done .ln-title,
-                .done .ln-body {
-                    text-decoration: line-through;
-                }
-
-                .ln-sub {
-                    font-size: 12px;
-                    line-height: 16px;
-                    color: var(--secondary-text-color);
-                }
-
-                .ln-body {
-                    display: -webkit-box;
-                    -webkit-box-orient: vertical;
-                    -webkit-line-clamp: 2;
-                    overflow: hidden;
-                    overflow-wrap: anywhere;
-                    font-size: 13px;
-                    line-height: 18px;
-                }
-
-                .ln-empty {
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
-                    font-size: 13px;
-                    line-height: 18px;
-                    color: var(--secondary-text-color);
-                }
-
-                .ln-end {
-                    flex: none;
-                    font-size: 12px;
-                    line-height: 18px;
-                    white-space: nowrap;
-                    color: var(--secondary-text-color);
-                }
-
-                .ln .when {
-                    line-height: inherit;
-                }
-
-                .ln-lead,
-                .ln-sub.bare {
-                    display: none;
-                }
-
-                /* Under 280 px of card the title has the first line to itself, the date starts the second, and the count goes. */
-                @container (max-width: 277px) {
-                    .ln-end {
-                        display: none;
-                    }
-
-                    .ln-lead {
-                        display: inline;
-                    }
-
-                    .ln-sub.bare:has(.ln-lead) {
-                        display: block;
-                    }
-
-                    .ln-first:has(+ .ln-sub .ln-lead) .ln-title.alone {
-                        -webkit-line-clamp: 1;
-                    }
-                }
-
-                .ln-unread {
-                    position: relative;
-                    flex: none;
-                    color: var(--secondary-text-color);
-                    --mdc-icon-size: 16px;
-                    pointer-events: none;
-                }
-
-                /* As wide as the line and as high as the window lets it be. The dialog is its card's frame. */
-                .look-dialog {
-                    padding: 0;
-                    max-height: calc(100dvh - 16px);
-                    overflow: auto;
-                }
-
-                .look-dialog > * {
-                    flex: none;
-                    width: 100%;
-                }
-
-                :host([in-dialog]) ha-card {
-                    --ha-card-border-width: 0;
-                    --ha-card-box-shadow: none;
-                    --ha-card-background: transparent;
                 }
 
                 /* The count beside the title. The header holds it and a to-do list's +, as the + alone would hide what is waiting. */
@@ -2640,13 +2116,6 @@ export class ListsCard extends LitElement {
                     margin-right: -6px;
                 }
 
-                /* The dialog's close button, larger than the others, but no higher a header and its icon at the same edge. */
-                .hd-close {
-                    width: 40px;
-                    height: 40px;
-                    margin: -4px -10px -4px 0;
-                }
-
                 /* A to-do item's tick: a ring, filled in the highlight colour once done. */
                 .tick {
                     position: relative;
@@ -2701,9 +2170,6 @@ export class ListsCard extends LitElement {
                 }
 
                 @media (hover: hover) {
-                    .as-line .cover:hover {
-                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
-                    }
                     .ibtn:hover:not(:disabled) {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                         color: var(--primary-text-color);

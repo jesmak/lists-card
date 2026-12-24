@@ -27,8 +27,7 @@ into one list if you like.
 
 The items are grouped by their dates into what is over, what is going on today and what is to come, by one of their
 keys, or not at all. One card can show several lists, each under its own name. The look is rows or a timeline with a
-date badge, and an item's text is shown whole, cut to two lines or folded away until you open it. A card can also be a
-single line with only the first item, which opens the whole card.
+date badge, and an item's text is shown whole, cut to two lines or folded away until you open it.
 
 The card shows what its entity holds and remembers nothing itself. The only lists it changes are to-do lists, and
 `editing` limits that to ticks or turns it off.
@@ -51,20 +50,18 @@ The card shows what its entity holds and remembers nothing itself. The only list
 
 ## Options
 
-| Name              | Type    | Description                                                                                                                                                                                    | Default  |
-| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `type`            | string  | `custom:lists-card`                                                                                                                                                                            | required |
-| `lists`           | list    | The lists, each as described under [A list](#a-list)                                                                                                                                           | required |
-| `title`           | string  | Shown at the top of the card, with a count beside it. Without a title and an icon the card has no header, unless its only list is a to-do list that takes new items, which keeps one for its + |          |
-| `icon`            | string  | An icon before the title                                                                                                                                                                       |          |
-| `layout`          | string  | `rows`, `timeline` with each item's date as a badge, or `line` for a single row with only the first item ([Line](#line))                                                                       | `rows`   |
-| `popup_layout`    | string  | With `layout: line`, the layout of the whole card that a tap opens, `rows` or `timeline`                                                                                                       | `rows`   |
-| `show_item_title` | boolean | With `layout: line`, `false` leaves the item's title out and gives its text two lines. An item with no text still shows its title                                                              | `true`   |
-| `text`            | string  | How an item's text is shown. `full` shows it whole, `clamp` cuts it to two lines, `fold` hides it. Cut or hidden, a tap on the text or its chevron opens it                                    | `clamp`  |
-| `headings`        | string  | The groups' headings. `plain`, or `fold` for headings that fold their group away                                                                                                               | `plain`  |
-| `group_look`      | string  | How a group with a heading is drawn. `panel` sets each on a panel of its own, `plain` shows only the heading, `auto` uses panels when the card has more than one such group                    | `panel`  |
-| `list_rows`       | number  | The lists' greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). Longer lists scroll                                           | `4`      |
-| `editing`         | string  | What the card may change on a to-do list. `full` for everything, `tick` for ticking and unticking only, `none` for nothing                                                                     | `full`   |
+| Name         | Type   | Description                                                                                                                                                                                    | Default  |
+| ------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `type`       | string | `custom:lists-card`                                                                                                                                                                            | required |
+| `lists`      | list   | The lists, each as described under [A list](#a-list)                                                                                                                                           | required |
+| `title`      | string | Shown at the top of the card, with a count beside it. Without a title and an icon the card has no header, unless its only list is a to-do list that takes new items, which keeps one for its + |          |
+| `icon`       | string | An icon before the title                                                                                                                                                                       |          |
+| `layout`     | string | `rows`, or `timeline` with each item's date as a badge                                                                                                                                         | `rows`   |
+| `text`       | string | How an item's text is shown. `full` shows it whole, `clamp` cuts it to two lines, `fold` hides it. Cut or hidden, a tap on the text or its chevron opens it                                    | `clamp`  |
+| `headings`   | string | The groups' headings. `plain`, or `fold` for headings that fold their group away                                                                                                               | `plain`  |
+| `group_look` | string | How a group with a heading is drawn. `panel` sets each on a panel of its own, `plain` shows only the heading, `auto` uses panels when the card has more than one such group                    | `panel`  |
+| `list_rows`  | number | The lists' greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). Longer lists scroll                                           | `4`      |
+| `editing`    | string | What the card may change on a to-do list. `full` for everything, `tick` for ticking and unticking only, `none` for nothing                                                                     | `full`   |
 
 ### A list
 
@@ -221,43 +218,10 @@ on a tap on the text or its chevron.
   <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/folded-light.png" width="490" alt="Notices on one line each under foldable headings with their counts, one heading saying one more was left out">
 </picture>
 
-### Line
-
-With `layout: line` the card is a single row with the first item of its list, the one at the top of the order the time
-groups give. For notices with `order: [now, after, before]` that is what is going on, else what comes next, else what was
-last. An event that has ended gives way to anything that hasn't, and ticked to-do items are left out.
-
-The item has its icon, or the card's when it has none of its own, its title and its date, and under them its label and
-text. At the end is how many others wait. What is done or over isn't counted, except what is late, which is a to-do item
-past its date and anything over whose group has the `warning` or `highlight` tone. A list with `hide_more` leaves the
-number out.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-dark.png">
-  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-light.png" width="410" alt="The line layout, one row with a town notice, its title and its dates, how many others wait, and the start of its text under them">
-</picture>
-
-With `show_item_title: false` the text has both lines, for a list whose titles say little. An item with neither a label
-nor text shows its title on both, when it is long enough to need them.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-text-dark.png">
-  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-text-light.png" width="410" alt="The line layout without the item's title, the town notice's text on two lines beside its dates">
-</picture>
-
-A tap opens the whole card over the line, in the layout `popup_layout` sets and with the card's other options. A to-do
-item can be ticked on the line itself, unless `editing` is `none`, and the next one takes its place a moment later. With
-several lists, the line shows the first list that has something to show. When some of them can't be read, it has a
-question mark at its end.
-
 ### Sizes
 
 In a sections view the card takes 12 columns by default, which is also its greatest width, and at least 6. On a narrow
 card, an item's date and buttons go under its title when the title has too little room beside them.
-
-The line is always one row, 56 pixels, wherever it is, and `rows` and `height` don't change it. On a line under 280
-pixels wide the date goes before the text, and how many others wait is left out. The rest of this section is about the
-other layouts.
 
 The card's height follows its content, as long as nothing holds it. The lists grow to `list_rows` rows of a sections
 view, four by default, and scroll from there on, under a header that stays where it is. In a sections view the card

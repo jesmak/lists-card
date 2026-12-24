@@ -24,7 +24,7 @@ import type {
     When,
 } from "./types";
 
-export const DAY_MS = 86_400_000;
+const DAY_MS = 86_400_000;
 
 /** Ceilings, so no list ever draws a thousand items: the most items a list shows, and the most days it reaches either way. */
 export const MAX_ITEMS = 100;
