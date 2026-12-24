@@ -441,14 +441,20 @@ export class ListsCard extends LitElement {
         }
     }
 
-    /** The items change buckets when the day does, with no change in any entity, so the card is drawn again then. */
+    /** When the next event on a line ends, which changes what the line shows. */
+    private nextEnd = Infinity;
+
+    /**
+     * The items change buckets when the day does, and a line moves on when an event ends, with no change in any entity, so
+     * the card is drawn again then.
+     */
     private watchDay(): void {
         window.clearInterval(this.dayTimer);
         let day = zoneDay(Date.now(), this.timeZone());
         // Asked once a minute, which holds in every time zone and over a clock change, where a timer set for midnight doesn't.
         this.dayTimer = window.setInterval(() => {
             const now = zoneDay(Date.now(), this.timeZone());
-            if (now !== day) {
+            if (now !== day || Date.now() >= this.nextEnd) {
                 day = now;
                 this.requestUpdate();
             }
@@ -515,15 +521,32 @@ export class ListsCard extends LitElement {
             const first = this.isLine() && colored ? this.firstItem(colored, config, names) : undefined;
             return { config, name, arranged, unread, whole: unlimited, loading, extra, cut: limited || undefined, within: fitted, first };
         });
+        const ends = this.isLine() ? this.lists.flatMap(({ whole }) => whole?.groups.flatMap(({ items }) => items) ?? []) : [];
+        const now = Date.now();
+        this.nextEnd = ends.reduce((next, { end }) => (end && !end.allDay && end.time > now ? Math.min(next, end.time) : next), Infinity);
     }
 
     /**
      * The item the line shows. The list's groups only decide the order here, as on a card with several lists, so one
      * grouped by month starts with what is nearest too, and not with its oldest month. A limit for the past still holds.
+     * An event that is over gives way to anything that isn't.
      */
     private firstItem(items: Item[], list: ListConfig, names: Record<Bucket, string>): Placed | undefined {
         const { groups } = arrange(items, { ...list, limit: undefined }, Date.now(), names, { timeZone: this.timeZone(), whole: true });
-        return groups.flatMap((group) => group.items).find((item) => item.bucket !== "done");
+        const open = groups.flatMap((group) => group.items).filter((item) => item.bucket !== "done");
+        return open.find((item) => !this.isOver(list, item)) ?? open[0];
+    }
+
+    /**
+     * Whether an event has ended, earlier today too. An item with one date only never has, as that may be the day a task is
+     * due, nor has one on a list whose past is late and not over.
+     */
+    private isOver({ before }: ListConfig, { start, end }: Item): boolean {
+        if (!start || !end || before?.tone === "warning" || before?.tone === "highlight") {
+            return false;
+        }
+        const now = Date.now();
+        return end.allDay ? dayOf(end) < zoneDay(now, this.timeZone()) : end.time <= now;
     }
 
     /**
@@ -812,7 +835,9 @@ export class ListsCard extends LitElement {
             <dialog
                 class="look-dialog"
                 aria-label=${this.config?.title?.trim() || this.text("common.name")}
+                @animationend=${this.wholeOpened}
                 @close=${this.wholeClosed}
+                @pointerdown=${this.wholePressed}
                 @click=${this.wholeClicked}
             ></dialog>`;
     }
@@ -910,7 +935,9 @@ export class ListsCard extends LitElement {
         return this.lists
             .filter((list) => !list.config.hide_more)
             .reduce((sum, list) => {
-                const waiting = (list.whole?.groups ?? []).flatMap((group) => group.items).filter((item) => this.waits(list, item, true));
+                const waiting = (list.whole?.groups ?? [])
+                    .flatMap((group) => group.items)
+                    .filter((item) => this.waits(list, item, true) && !this.isOver(list.config, item));
                 return sum + waiting.filter((item) => list.first !== shown || item.key !== shown.key).length;
             }, 0);
     }
@@ -942,8 +969,6 @@ export class ListsCard extends LitElement {
         inner.setConfig({ ...own, layout: this.config.popup_layout } as ListsCardConfig);
         inner.hass = this.hass;
         this.inner = inner;
-        // The dialog opens a little smaller than it is, so a list that shows what fits is measured again at its full size.
-        dialog.addEventListener("animationend", () => inner.requestUpdate(), { once: true });
         dialog.replaceChildren(inner);
         dialog.showModal();
         this.place();
@@ -975,15 +1000,27 @@ export class ListsCard extends LitElement {
         this.renderRoot.querySelector<HTMLElement>(".cover")?.focus();
     };
 
-    /** A tap on the backdrop, outside the dialog's box, closes it. */
+    /** The dialog opens a little smaller than it is, so a list that shows what fits is measured again at its full size. */
+    private readonly wholeOpened = (): void => this.inner?.requestUpdate();
+
+    /** Whether the last press began on the backdrop. One that selects text in the dialog may end there, which is a click too. */
+    private pressedOutside = false;
+
+    private readonly wholePressed = (event: PointerEvent): void => {
+        this.pressedOutside = this.outsideWhole(event);
+    };
+
+    /** A tap on the backdrop closes the dialog. */
     private readonly wholeClicked = (event: MouseEvent): void => {
-        const dialog = event.currentTarget as HTMLDialogElement;
-        const box = dialog.getBoundingClientRect();
-        const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-        if (event.target === dialog && outside) {
-            dialog.close();
+        if (this.pressedOutside && this.outsideWhole(event)) {
+            (event.currentTarget as HTMLDialogElement).close();
         }
     };
+
+    private outsideWhole({ target, currentTarget, clientX, clientY }: MouseEvent): boolean {
+        const box = (currentTarget as HTMLElement).getBoundingClientRect();
+        return target === currentTarget && (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom);
+    }
 
     private closeButton(): TemplateResult | typeof nothing {
         if (!this.inDialog()) {

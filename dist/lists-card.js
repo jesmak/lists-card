@@ -2713,6 +2713,8 @@ var ListsCard = class extends i4 {
     this.turnedDown = /* @__PURE__ */ new Map();
     this.tickTimers = /* @__PURE__ */ new Map();
     this.lists = [];
+    /** When the next event on a line ends, which changes what the line shows. */
+    this.nextEnd = Infinity;
     /** A month's heading in the viewer's language, such as "Marraskuu", with its year when that isn't this one. */
     this.monthName = (year, month) => {
       const thisYear = Number(dateFormat("en", { year: "numeric", timeZone: this.timeZone() }).format(Date.now()));
@@ -2736,7 +2738,6 @@ var ListsCard = class extends i4 {
       inner.setConfig({ ...own, layout: this.config.popup_layout });
       inner.hass = this.hass;
       this.inner = inner;
-      dialog.addEventListener("animationend", () => inner.requestUpdate(), { once: true });
       dialog.replaceChildren(inner);
       dialog.showModal();
       this.place();
@@ -2759,13 +2760,17 @@ var ListsCard = class extends i4 {
       this.renderRoot.querySelector(".look-dialog")?.replaceChildren();
       this.renderRoot.querySelector(".cover")?.focus();
     };
-    /** A tap on the backdrop, outside the dialog's box, closes it. */
+    /** The dialog opens a little smaller than it is, so a list that shows what fits is measured again at its full size. */
+    this.wholeOpened = () => this.inner?.requestUpdate();
+    /** Whether the last press began on the backdrop. One that selects text in the dialog may end there, which is a click too. */
+    this.pressedOutside = false;
+    this.wholePressed = (event) => {
+      this.pressedOutside = this.outsideWhole(event);
+    };
+    /** A tap on the backdrop closes the dialog. */
     this.wholeClicked = (event) => {
-      const dialog = event.currentTarget;
-      const box = dialog.getBoundingClientRect();
-      const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-      if (event.target === dialog && outside) {
-        dialog.close();
+      if (this.pressedOutside && this.outsideWhole(event)) {
+        event.currentTarget.close();
       }
     };
     this.slid = (event) => {
@@ -2981,13 +2986,16 @@ var ListsCard = class extends i4 {
       this.subscriptions.set(key, subscription);
     }
   }
-  /** The items change buckets when the day does, with no change in any entity, so the card is drawn again then. */
+  /**
+   * The items change buckets when the day does, and a line moves on when an event ends, with no change in any entity, so
+   * the card is drawn again then.
+   */
   watchDay() {
     window.clearInterval(this.dayTimer);
     let day = zoneDay(Date.now(), this.timeZone());
     this.dayTimer = window.setInterval(() => {
       const now = zoneDay(Date.now(), this.timeZone());
-      if (now !== day) {
+      if (now !== day || Date.now() >= this.nextEnd) {
         day = now;
         this.requestUpdate();
       }
@@ -3038,14 +3046,30 @@ var ListsCard = class extends i4 {
       const first = this.isLine() && colored ? this.firstItem(colored, config, names) : void 0;
       return { config, name, arranged, unread, whole: unlimited, loading, extra, cut: limited2 || void 0, within: fitted, first };
     });
+    const ends = this.isLine() ? this.lists.flatMap(({ whole: whole2 }) => whole2?.groups.flatMap(({ items }) => items) ?? []) : [];
+    const now = Date.now();
+    this.nextEnd = ends.reduce((next, { end }) => end && !end.allDay && end.time > now ? Math.min(next, end.time) : next, Infinity);
   }
   /**
    * The item the line shows. The list's groups only decide the order here, as on a card with several lists, so one
    * grouped by month starts with what is nearest too, and not with its oldest month. A limit for the past still holds.
+   * An event that is over gives way to anything that isn't.
    */
   firstItem(items, list, names) {
     const { groups } = arrange(items, { ...list, limit: void 0 }, Date.now(), names, { timeZone: this.timeZone(), whole: true });
-    return groups.flatMap((group) => group.items).find((item) => item.bucket !== "done");
+    const open = groups.flatMap((group) => group.items).filter((item) => item.bucket !== "done");
+    return open.find((item) => !this.isOver(list, item)) ?? open[0];
+  }
+  /**
+   * Whether an event has ended, earlier today too. An item with one date only never has, as that may be the day a task is
+   * due, nor has one on a list whose past is late and not over.
+   */
+  isOver({ before }, { start, end }) {
+    if (!start || !end || before?.tone === "warning" || before?.tone === "highlight") {
+      return false;
+    }
+    const now = Date.now();
+    return end.allDay ? dayOf(end) < zoneDay(now, this.timeZone()) : end.time <= now;
   }
   /**
    * A calendar list's events from all its calendars. Until every calendar has answered or failed it is loading, and
@@ -3289,7 +3313,9 @@ var ListsCard = class extends i4 {
             <dialog
                 class="look-dialog"
                 aria-label=${this.config?.title?.trim() || this.text("common.name")}
+                @animationend=${this.wholeOpened}
                 @close=${this.wholeClosed}
+                @pointerdown=${this.wholePressed}
                 @click=${this.wholeClicked}
             ></dialog>`;
   }
@@ -3362,7 +3388,7 @@ var ListsCard = class extends i4 {
    */
   lineOthers(shown) {
     return this.lists.filter((list) => !list.config.hide_more).reduce((sum, list) => {
-      const waiting = (list.whole?.groups ?? []).flatMap((group) => group.items).filter((item) => this.waits(list, item, true));
+      const waiting = (list.whole?.groups ?? []).flatMap((group) => group.items).filter((item) => this.waits(list, item, true) && !this.isOver(list.config, item));
       return sum + waiting.filter((item) => list.first !== shown || item.key !== shown.key).length;
     }, 0);
   }
@@ -3382,6 +3408,10 @@ var ListsCard = class extends i4 {
     this.dialogResizes?.disconnect();
     window.removeEventListener("resize", this.place);
     window.removeEventListener("scroll", this.place, true);
+  }
+  outsideWhole({ target, currentTarget, clientX, clientY }) {
+    const box = currentTarget.getBoundingClientRect();
+    return target === currentTarget && (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom);
   }
   closeButton() {
     if (!this.inDialog()) {

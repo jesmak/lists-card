@@ -225,10 +225,12 @@ on a tap on the text or its chevron.
 
 With `layout: line` the card is a single row with the first item of its list, the one at the top of the order the time
 groups give. For notices with `order: [now, after, before]` that is what is going on, else what comes next, else what was
-last. Ticked to-do items are left out. The item has its icon, or the card's when it has none of its own, its title and
-its date, and under them its label and text. At the end is how many others wait. What is done or over isn't counted,
-except what is late, which is a to-do item past its date and anything over whose group has the `warning` or `highlight`
-tone. A list with `hide_more` leaves the number out.
+last. An event that has ended gives way to anything that hasn't, and ticked to-do items are left out.
+
+The item has its icon, or the card's when it has none of its own, its title and its date, and under them its label and
+text. At the end is how many others wait. What is done or over isn't counted, except what is late, which is a to-do item
+past its date and anything over whose group has the `warning` or `highlight` tone. A list with `hide_more` leaves the
+number out.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-dark.png">

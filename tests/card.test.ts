@@ -246,6 +246,64 @@ describe("the line", () => {
         expect(escape.defaultPrevented).toBe(true);
     });
 
+    const today = (time: string) => `${day(0)}T${time}:00`;
+    const MEETINGS = [
+        { title: "Morning", start: today("08:00"), end: today("09:00") },
+        { title: "Afternoon", start: today("14:00"), end: today("15:00") },
+    ];
+    const meetings = { entity: "sensor.events", attribute: "entries" };
+
+    it("moves on when an event ends, and back to the first once they all have", async () => {
+        vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: new Date(today("08:59")) });
+        const element = await card(hassWith(sensor("sensor.events", "Events", { entries: MEETINGS })), line([meetings]));
+        expect([texts(element, ".ln-title"), texts(element, ".ln-end")]).toEqual([["Morning"], ["today 8:00 AM · +1"]]);
+        vi.advanceTimersByTime(60_000);
+        await element.updateComplete;
+        expect([texts(element, ".ln-title"), texts(element, ".ln-end")]).toEqual([["Afternoon"], ["today 2:00 PM"]]);
+        vi.setSystemTime(new Date(today("15:00")));
+        vi.advanceTimersByTime(60_000);
+        await element.updateComplete;
+        expect([texts(element, ".ln-title"), texts(element, ".ln-end")]).toEqual([["Morning"], ["today 8:00 AM"]]);
+    });
+
+    it("keeps to what is late, and to an item with one date only, however long ago it was", async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date(today("12:00")) });
+        const late = sensor("sensor.events", "Events", { entries: MEETINGS });
+        expect(texts(await card(hassWith(late), line([{ ...meetings, before: { tone: "warning" } }])), ".ln-title")).toEqual(["Morning"]);
+        const due = sensor("sensor.events", "Events", { entries: [{ title: "Due", start: today("08:00") }, MEETINGS[1]] });
+        expect(texts(await card(hassWith(due), line([meetings])), ".ln-title")).toEqual(["Due"]);
+    });
+
+    it("closes the dialog on a click outside it, but not when the press began inside", async () => {
+        const element = await card(hassWith(chores), line([CHORES]));
+        const dialog = element.shadowRoot!.querySelector("dialog")!;
+        element.shadowRoot!.querySelector<HTMLButtonElement>(".cover")!.click();
+        dialog.getBoundingClientRect = () => new DOMRect(100, 100, 300, 200);
+        const [inside, outside] = [
+            { clientX: 200, clientY: 150 },
+            { clientX: 600, clientY: 150 },
+        ];
+        const press = (from: MouseEventInit, to: MouseEventInit) => {
+            dialog.dispatchEvent(new MouseEvent("pointerdown", from));
+            dialog.dispatchEvent(new MouseEvent("click", to));
+        };
+        press(inside, inside);
+        press(inside, outside);
+        expect(dialog.open).toBe(true);
+        press(outside, outside);
+        expect(dialog.open).toBe(false);
+    });
+
+    it("closes the dialog when the card is taken off the page", async () => {
+        const element = await card(hassWith(chores), line([CHORES]));
+        const dialog = element.shadowRoot!.querySelector("dialog")!;
+        element.shadowRoot!.querySelector<HTMLButtonElement>(".cover")!.click();
+        expect(dialog.open).toBe(true);
+        element.remove();
+        expect(dialog.open).toBe(false);
+        expect(dialog.childElementCount).toBe(0);
+    });
+
     it("takes any rows and height, which it doesn't use", () => {
         const element = document.createElement("lists-card") as ListsCard;
         for (const extra of [{ rows: 1 }, { height: 56 }]) {
