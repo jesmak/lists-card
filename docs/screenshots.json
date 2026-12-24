@@ -421,6 +421,69 @@
                     }
                 ]
             }
+        },
+        {
+            "name": "line",
+            "width": 400,
+            "card": {
+                "type": "custom:lists-card",
+                "layout": "line",
+                "popup_layout": "timeline",
+                "title": "Riverside",
+                "icon": "mdi:bullhorn-outline",
+                "lists": [
+                    {
+                        "entity": "sensor.town_notices",
+                        "attribute": "notices",
+                        "fields": {
+                            "start": "from",
+                            "end": "to",
+                            "link": "url"
+                        },
+                        "order": ["now", "after", "before"],
+                        "now": {
+                            "name": "Going on",
+                            "tone": "highlight"
+                        },
+                        "before": {
+                            "name": "Over",
+                            "tone": "dimmed"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "name": "line-text",
+            "width": 400,
+            "card": {
+                "type": "custom:lists-card",
+                "layout": "line",
+                "popup_layout": "timeline",
+                "title": "Riverside",
+                "icon": "mdi:bullhorn-outline",
+                "lists": [
+                    {
+                        "entity": "sensor.town_notices",
+                        "attribute": "notices",
+                        "fields": {
+                            "start": "from",
+                            "end": "to",
+                            "link": "url"
+                        },
+                        "order": ["now", "after", "before"],
+                        "now": {
+                            "name": "Going on",
+                            "tone": "highlight"
+                        },
+                        "before": {
+                            "name": "Over",
+                            "tone": "dimmed"
+                        }
+                    }
+                ],
+                "show_item_title": false
+            }
         }
     ],
     "commands": {

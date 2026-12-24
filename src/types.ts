@@ -1,8 +1,12 @@
 import type { LovelaceCardConfig } from "./hass";
 import type { SizeConfig } from "./list-size";
 
-export type Layout = "rows" | "timeline";
-export const LAYOUTS: Layout[] = ["rows", "timeline"];
+export type Layout = "rows" | "timeline" | "line";
+export const LAYOUTS: Layout[] = ["rows", "timeline", "line"];
+
+/** The layout of the whole card, which a tap on the line opens. */
+export type PopupLayout = Exclude<Layout, "line">;
+export const POPUP_LAYOUTS: PopupLayout[] = ["rows", "timeline"];
 
 /** An item's text: whole, cut to two lines, or folded away. In the last two a tap opens the item. */
 export type TextMode = "full" | "clamp" | "fold";
@@ -100,6 +104,10 @@ export interface ListsCardConfig extends LovelaceCardConfig, SizeConfig {
     /** An icon before the title. */
     icon?: string;
     layout?: Layout;
+    /** The line's own: the layout of the card it opens. */
+    popup_layout?: PopupLayout;
+    /** The line's own: `false` leaves the item's title out, and its text has both lines. */
+    show_item_title?: boolean;
     text?: TextMode;
     headings?: Headings;
     group_look?: GroupLook;

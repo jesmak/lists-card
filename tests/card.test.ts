@@ -59,6 +59,208 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+describe("the line", () => {
+    const line = (lists: unknown[], extra: Record<string, unknown> = {}) =>
+        ({ layout: "line", lists, ...extra }) as Partial<ListsCardConfig>;
+    const LATE = { ...CHORES, before: { tone: "warning", farthest_first: true } };
+
+    it("shows the list's first item alone, with its date, its label and how many others wait", async () => {
+        const element = await card(hassWith(chores), line([LATE]));
+        expect(texts(element, ".ln-title")).toEqual(["Water the plants"]);
+        expect(texts(element, ".ln-end")).toEqual(["3 days ago · +2"]);
+        expect(texts(element, ".ln-sub")).toEqual(["3 days ago · Matti"]);
+        expect(element.shadowRoot!.querySelector(".ln")!.classList.contains("tone-warning")).toBe(true);
+        expect(element.getGridOptions()).toMatchObject({ rows: 1, min_rows: 1, max_rows: 1 });
+    });
+
+    it("starts a list grouped by month with what is nearest, and keeps to the list's days and its limit for the past", async () => {
+        const entries = [
+            { title: "Long gone", start: day(-70) },
+            { title: "Yesterday", start: day(-1) },
+            { title: "Tomorrow", start: day(1) },
+        ];
+        const hass = hassWith(sensor("sensor.events", "Events", { entries }));
+        const list = { entity: "sensor.events", attribute: "entries", group: "month" };
+        expect(texts(await card(hass, line([list])), ".ln-title")).toEqual(["Yesterday"]);
+        for (const none of [{ before: { days: 0 } }, { past_limit: 0 }]) {
+            const element = await card(hass, line([{ ...list, ...none }]));
+            expect(texts(element, ".ln-title")).toEqual(["Tomorrow"]);
+            expect(texts(element, ".ln-end")).toEqual(["tomorrow"]);
+        }
+    });
+
+    it("says nothing of the others when the list hides what it leaves out", async () => {
+        const element = await card(hassWith(chores), line([{ ...LATE, limit: 1, hide_more: true }]));
+        expect(texts(element, ".ln-end")).toEqual(["3 days ago"]);
+    });
+
+    it("leaves the title out only for an item that has a text", async () => {
+        const list = { entity: "sensor.notices", attribute: "entries" };
+        const element = await card(hassWith(notices, chores), line([list], { show_item_title: false }));
+        expect(texts(element, ".ln-title")).toEqual([]);
+        expect(texts(element, ".ln-body")[0]).toContain("The bridge is closed.");
+        const bare = await card(hassWith(chores), line([CHORES], { show_item_title: false }));
+        expect(texts(bare, ".ln-title")).toEqual(["Water the plants"]);
+    });
+
+    it("takes the first list that has something, marks one that can't be read, and says so when none has or can", async () => {
+        const empty = sensor("sensor.empty", "Empty", { tasks: [] });
+        const none = { entity: "sensor.empty", attribute: "tasks" };
+        const gone = { entity: "sensor.gone", attribute: "tasks" };
+        const some = await card(hassWith(chores, empty), line([none, gone, CHORES]));
+        expect(texts(some, ".ln-title")).toEqual(["Water the plants"]);
+        expect(some.shadowRoot!.querySelector(".ln-unread")).not.toBeNull();
+        expect(some.shadowRoot!.querySelector(".cover")!.getAttribute("aria-label")).toContain("One list can't be read");
+        expect(texts(await card(hassWith(empty), line([none])), ".ln-empty")).toEqual(["Nothing on the list"]);
+        expect(texts(await card(hassWith(), line([gone, gone])), ".look-message-words")).toEqual(["List not found"]);
+    });
+
+    it("opens the whole card in the layout set for it, without the options that are the line's own", async () => {
+        const element = await card(hassWith(chores), line([CHORES], { popup_layout: "timeline", rows: 3, grid_options: { rows: 1 } }));
+        const dialog = element.shadowRoot!.querySelector("dialog")!;
+        element.shadowRoot!.querySelector<HTMLButtonElement>(".cover")!.click();
+        const whole = dialog.querySelector("lists-card") as ListsCard;
+        await whole.updateComplete;
+        expect(dialog.open).toBe(true);
+        expect(whole.shadowRoot!.querySelectorAll(".item.timeline")).toHaveLength(3);
+        expect(whole.shadowRoot!.querySelector("ha-card")!.className).toContain("follows");
+        whole.shadowRoot!.querySelector<HTMLButtonElement>(".hd-close")!.click();
+        expect(dialog.open).toBe(false);
+        expect(dialog.childElementCount).toBe(0);
+    });
+
+    /** Home Assistant with a to-do list and calendars, whose answers a test sends itself. */
+    function subscribing(...entities: string[]) {
+        const send = new Map<string, (message: unknown) => void>();
+        const hass: HomeAssistant = {
+            ...hassWith(chores, ...entities.map((entity) => sensor(entity, entity, { supported_features: 127 }))),
+            connection: {
+                subscribeMessage: async <T>(callback: (message: T) => void, message: Record<string, unknown>) => {
+                    if (message.entity_id === "calendar.gone") {
+                        throw new Error("Unknown entity");
+                    }
+                    send.set(message.entity_id as string, callback as (message: unknown) => void);
+                    return async () => undefined;
+                },
+            },
+            callService: vi.fn(async () => undefined),
+        };
+        return { hass, send };
+    }
+
+    const TODOS = [
+        { uid: "a", summary: "Dishes", status: "needs_action" },
+        { uid: "b", summary: "Laundry", status: "needs_action" },
+    ];
+
+    it("keeps the dialog open when the list can't be read for a moment", async () => {
+        const element = await card(hassWith(chores), line([CHORES]));
+        const dialog = element.shadowRoot!.querySelector("dialog")!;
+        element.shadowRoot!.querySelector<HTMLButtonElement>(".cover")!.click();
+        for (const hass of [hassWith(), hassWith(chores)]) {
+            element.hass = hass;
+            await element.updateComplete;
+            expect(element.shadowRoot!.querySelector("dialog")).toBe(dialog);
+            expect(dialog.open).toBe(true);
+            expect(dialog.childElementCount).toBe(1);
+        }
+    });
+
+    it("counts the calendars that can't be read as calendars", async () => {
+        const { hass, send } = subscribing("calendar.home", "calendar.gone");
+        const element = await card(hass, line([{ entity: "calendar.home", entities: ["calendar.gone"] }]));
+        send.get("calendar.home")!({ events: [{ summary: "Dentist", start: day(1), end: day(2), uid: "d" }] });
+        await new Promise((resolve) => setTimeout(resolve));
+        await element.updateComplete;
+        expect(texts(element, ".ln-title")).toEqual(["Dentist"]);
+        expect(element.shadowRoot!.querySelector(".cover")!.getAttribute("aria-label")).toContain("One calendar can't be read");
+    });
+
+    it("says that a list is empty in the words of one that could be read", async () => {
+        const gone = { entity: "sensor.gone", attribute: "tasks", empty: "No chores" };
+        const none = { entity: "sensor.empty", attribute: "tasks", empty: "No notices" };
+        const element = await card(hassWith(sensor("sensor.empty", "Empty", { tasks: [] })), line([gone, none]));
+        expect(texts(element, ".ln-empty")).toEqual(["No notices"]);
+    });
+
+    it("gives an event that ends at midnight its start, and one that goes on past it both its days", async () => {
+        const shown = async (end: string) => {
+            const entries = [{ title: "Concert", start: `${day(3)}T22:00:00`, end: `${day(4)}T${end}` }];
+            const element = await card(
+                hassWith(sensor("sensor.events", "Events", { entries })),
+                line([{ entity: "sensor.events", attribute: "entries" }]),
+            );
+            return texts(element, ".ln-end")[0];
+        };
+        expect(await shown("00:00:00")).toContain("10:00");
+        expect(await shown("01:00:00")).not.toContain("10:00");
+    });
+
+    it("shows nothing of the lists after one that is still loading", async () => {
+        const { hass, send } = subscribing("todo.home");
+        const element = await card(hass, line([{ entity: "todo.home" }, CHORES]));
+        expect(texts(element, ".ln-title")).toEqual([]);
+        send.get("todo.home")!({ items: [] });
+        await element.updateComplete;
+        expect(texts(element, ".ln-title")).toEqual(["Water the plants"]);
+    });
+
+    it("strikes a ticked item through before the next one takes its place, and has no tick when nothing may be edited", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const { hass, send } = subscribing("todo.home");
+        const element = await card(hass, line([{ entity: "todo.home" }]));
+        send.get("todo.home")!({ items: TODOS });
+        await element.updateComplete;
+        element.shadowRoot!.querySelector<HTMLElement>(".ln-tick .tick")!.click();
+        send.get("todo.home")!({ items: [{ ...TODOS[0], status: "completed" }, TODOS[1]] });
+        await element.updateComplete;
+        expect(element.shadowRoot!.querySelector("dialog")!.open).toBe(false);
+        expect(texts(element, ".ln.done .ln-title")).toEqual(["Dishes"]);
+        vi.advanceTimersByTime(1000);
+        await element.updateComplete;
+        expect(texts(element, ".ln:not(.done) .ln-title")).toEqual(["Laundry"]);
+
+        element.setConfig({ type: "custom:lists-card", ...line([{ entity: "todo.home" }], { editing: "none" }) } as ListsCardConfig);
+        await element.updateComplete;
+        expect(texts(element, ".ln-title")).toEqual(["Laundry"]);
+        expect(element.shadowRoot!.querySelector(".tick")).toBeNull();
+    });
+
+    it("leaves the dialog open when Escape closes an item's editor in it", async () => {
+        const { hass, send } = subscribing("todo.home");
+        const element = await card(hass, line([{ entity: "todo.home" }]));
+        send.get("todo.home")!({ items: TODOS });
+        await element.updateComplete;
+        element.shadowRoot!.querySelector<HTMLButtonElement>(".cover")!.click();
+        const whole = element.shadowRoot!.querySelector("dialog lists-card") as ListsCard;
+        await whole.updateComplete;
+        send.get("todo.home")!({ items: TODOS });
+        await whole.updateComplete;
+        whole.shadowRoot!.querySelector<HTMLButtonElement>(".pen")!.click();
+        await whole.updateComplete;
+        const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+        whole.shadowRoot!.querySelector(".editor .f-title")!.dispatchEvent(escape);
+        await whole.updateComplete;
+        expect(whole.shadowRoot!.querySelector(".editor")).toBeNull();
+        // The browser closes the dialog on an Escape that nobody has claimed.
+        expect(escape.defaultPrevented).toBe(true);
+    });
+
+    it("takes any rows and height, which it doesn't use", () => {
+        const element = document.createElement("lists-card") as ListsCard;
+        for (const extra of [{ rows: 1 }, { height: 56 }]) {
+            expect(() => element.setConfig({ type: "custom:lists-card", ...line([CHORES], extra) } as ListsCardConfig)).not.toThrow();
+        }
+    });
+
+    it("refuses a popup layout that isn't one, and a quoted switch", () => {
+        const element = document.createElement("lists-card") as ListsCard;
+        for (const extra of [{ popup_layout: "line" }, { show_item_title: "false" }]) {
+            expect(() => element.setConfig({ type: "custom:lists-card", lists: [], ...extra } as never)).toThrow();
+        }
+    });
+});
+
 describe("one list", () => {
     it("is grouped by time under the buckets' names, with their tones", async () => {
         const element = await card(hassWith(chores), {

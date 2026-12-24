@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    afterSchema,
     configFromForm,
     formData,
+    headerSchema,
     listFormData,
     listFromForm,
     listKind,
@@ -21,6 +23,30 @@ describe("formData", () => {
         expect(data).toMatchObject({ layout: "rows", text: "clamp", headings: "plain", editing: "full" });
         expect(data).not.toHaveProperty("title");
         expect(data).not.toHaveProperty("lists");
+    });
+});
+
+describe("a line's fields", () => {
+    const names = (schema: unknown[]) => (schema as Array<{ name: string }>).map((entry) => entry.name);
+    const text = (key: string) => key;
+
+    it("are offered on a line alone", () => {
+        expect(names(headerSchema(text, true))).toEqual(["layout", "popup_layout", "title", "icon"]);
+        expect(names(headerSchema(text, false))).toEqual(["layout", "title", "icon"]);
+        expect(names(afterSchema(text, true, false))[0]).toBe("show_item_title");
+        expect(names(afterSchema(text, false, false))).not.toContain("show_item_title");
+    });
+
+    it("are left out of the configuration at their defaults, and the title's switch is kept when turned off", () => {
+        const form = { ...formData({ type: TYPE, layout: "line", lists: [] }), lists: [] } as unknown as ListsCardConfig;
+        expect(configFromForm(form)).toEqual({ type: TYPE, layout: "line", lists: [] });
+        expect(configFromForm({ ...form, show_item_title: false, popup_layout: "timeline" })).toEqual({
+            type: TYPE,
+            layout: "line",
+            popup_layout: "timeline",
+            show_item_title: false,
+            lists: [],
+        });
     });
 });
 

@@ -15,7 +15,7 @@ import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import { DEFAULT_TONES, MAX_DAYS, MAX_ITEMS } from "./lists";
 import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
-import { BUCKETS, EDITING, FIELDS, GROUPINGS, GROUP_LOOKS, HEADINGS, LAYOUTS, TEXT_MODES, TONES } from "./types";
+import { BUCKETS, EDITING, FIELDS, GROUPINGS, GROUP_LOOKS, HEADINGS, LAYOUTS, POPUP_LAYOUTS, TEXT_MODES, TONES } from "./types";
 import type { BucketConfig, FieldMap, ListConfig, ListsCardConfig } from "./types";
 
 interface SchemaEntry {
@@ -24,6 +24,8 @@ interface SchemaEntry {
 
 const DEFAULTS: Record<string, unknown> = {
     layout: "rows",
+    popup_layout: "rows",
+    show_item_title: true,
     text: "clamp",
     headings: "plain",
     group_look: "panel",
@@ -37,14 +39,20 @@ const select = (name: string, values: readonly string[], text: Text) => ({
     options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })),
 });
 
-/** The layout and the header, before the lists. */
-function headerSchema(text: Text) {
-    return [layoutField(LAYOUTS, text), { name: "title", selector: { text: {} } }, { name: "icon", selector: { icon: {} } }];
+/** The layout, for a line also that of the card it opens, and the header, before the lists. */
+export function headerSchema(text: Text, line: boolean) {
+    return [
+        layoutField(LAYOUTS, text),
+        ...(line ? [dropdown("popup_layout", POPUP_LAYOUTS, text)] : []),
+        { name: "title", selector: { text: {} } },
+        { name: "icon", selector: { icon: {} } },
+    ];
 }
 
-/** After the lists: how their items show, the lists' height, and last what the card may change. */
-function afterSchema(text: Text, held: boolean) {
+/** After the lists: how their items show, the lists' height, and last what the card may change. A line's are the card's it opens too. */
+export function afterSchema(text: Text, line: boolean, held: boolean) {
     return [
+        ...(line ? [{ name: "show_item_title", selector: { boolean: {} } }] : []),
         dropdown("text", TEXT_MODES, text),
         dropdown("headings", HEADINGS, text),
         dropdown("group_look", GROUP_LOOKS, text),
@@ -325,7 +333,9 @@ export function configFromForm(value: ListsCardConfig): ListsCardConfig {
         }
     }
     for (const [key, defaultValue] of Object.entries(DEFAULTS)) {
-        if (config[key] === defaultValue || blank(config[key])) {
+        // A switch that is on by default is kept when turned off.
+        const unset = typeof defaultValue === "boolean" ? config[key] == null : blank(config[key]);
+        if (config[key] === defaultValue || unset) {
             delete config[key];
         }
     }
@@ -362,15 +372,18 @@ export class ListsCardEditor extends LitElement {
         }
         const text: Text = (key) => this.text(key);
         const data = formData(this.config);
+        const line = this.config.layout === "line";
+        // A line's row is its own, and the card it opens is never held to it.
+        const held = !line && heightStyle(this.config, "grid") !== "";
         return html`
-            ${this.form(data, headerSchema(text), this.valueChanged)}
+            ${this.form(data, headerSchema(text, line), this.valueChanged)}
             <div class="lists">
                 <div class="lists-title">${this.text("editor.lists")}</div>
                 ${lists.map((list, index) => this.listRow(list, index, lists.length))}
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
                 <p class="editor-helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${this.form(data, afterSchema(text, heightStyle(this.config, "grid") !== ""), this.valueChanged)}
+            ${this.form(data, afterSchema(text, line, held), this.valueChanged)}
         `;
     }
 
