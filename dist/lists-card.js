@@ -806,7 +806,7 @@ var en_default = {
     popup_layout_helper: "A tap opens the whole card in this layout",
     popup_layout_rows: "Rows",
     popup_layout_timeline: "Timeline, with a date badge",
-    show_item_title: "Show the item's title",
+    show_item_title: "Show the title above the text",
     show_item_title_helper: "Without the title, the text has two lines. If there is no text, the title is shown anyway.",
     text: "An item's text",
     text_helper: "Cut or folded, a tap on the text or its chevron opens it",
@@ -963,7 +963,7 @@ var fi_default = {
     popup_layout_helper: "Napautus avaa koko kortin t\xE4ll\xE4 asettelulla",
     popup_layout_rows: "Rivit",
     popup_layout_timeline: "Aikajana, jossa p\xE4iv\xE4 on merkkin\xE4",
-    show_item_title: "N\xE4yt\xE4 rivin otsikko",
+    show_item_title: "N\xE4yt\xE4 otsikko tekstin yl\xE4puolella",
     show_item_title_helper: "Ilman otsikkoa tekstille j\xE4\xE4 kaksi rivi\xE4. Jos teksti\xE4 ei ole, otsikko n\xE4ytet\xE4\xE4n silti.",
     text: "Rivin teksti",
     text_helper: "Katkaistun tai taitetun rivin saa auki napauttamalla",
@@ -1518,14 +1518,13 @@ var select = (name, values, text2) => ({
 function headerSchema(text2, line) {
   return [
     layoutField(LAYOUTS, text2),
-    ...line ? [dropdown("popup_layout", POPUP_LAYOUTS, text2)] : [],
+    ...line ? [{ name: "show_item_title", selector: { boolean: {} } }, dropdown("popup_layout", POPUP_LAYOUTS, text2)] : [],
     { name: "title", selector: { text: {} } },
     { name: "icon", selector: { icon: {} } }
   ];
 }
-function afterSchema(text2, line, held) {
+function afterSchema(text2, held) {
   return [
-    ...line ? [{ name: "show_item_title", selector: { boolean: {} } }] : [],
     dropdown("text", TEXT_MODES, text2),
     dropdown("headings", HEADINGS, text2),
     dropdown("group_look", GROUP_LOOKS, text2),
@@ -1801,7 +1800,7 @@ var ListsCardEditor = class extends i4 {
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
                 <p class="editor-helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${this.form(data, afterSchema(text2, line, held), this.valueChanged)}
+            ${this.form(data, afterSchema(text2, held), this.valueChanged)}
         `;
   }
   form(data, schema, changed, kind) {

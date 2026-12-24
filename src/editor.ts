@@ -39,20 +39,19 @@ const select = (name: string, values: readonly string[], text: Text) => ({
     options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })),
 });
 
-/** The layout, for a line also that of the card it opens, and the header, before the lists. */
+/** The layout, for a line also its item's title and the layout of the card it opens, and the header, before the lists. */
 export function headerSchema(text: Text, line: boolean) {
     return [
         layoutField(LAYOUTS, text),
-        ...(line ? [dropdown("popup_layout", POPUP_LAYOUTS, text)] : []),
+        ...(line ? [{ name: "show_item_title", selector: { boolean: {} } }, dropdown("popup_layout", POPUP_LAYOUTS, text)] : []),
         { name: "title", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },
     ];
 }
 
-/** After the lists: how their items show, the lists' height, and last what the card may change. A line's are the card's it opens too. */
-export function afterSchema(text: Text, line: boolean, held: boolean) {
+/** After the lists: how their items show, the lists' height, and last what the card may change. */
+export function afterSchema(text: Text, held: boolean) {
     return [
-        ...(line ? [{ name: "show_item_title", selector: { boolean: {} } }] : []),
         dropdown("text", TEXT_MODES, text),
         dropdown("headings", HEADINGS, text),
         dropdown("group_look", GROUP_LOOKS, text),
@@ -383,7 +382,7 @@ export class ListsCardEditor extends LitElement {
                 ${this.form({}, [{ name: "add_list", selector: { entity: {} } }], this.addList)}
                 <p class="editor-helper">${this.text("editor.lists_helper")}</p>
             </div>
-            ${this.form(data, afterSchema(text, line, held), this.valueChanged)}
+            ${this.form(data, afterSchema(text, held), this.valueChanged)}
         `;
     }
 

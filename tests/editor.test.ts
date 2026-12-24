@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    afterSchema,
     configFromForm,
     formData,
     headerSchema,
@@ -31,10 +30,8 @@ describe("a line's fields", () => {
     const text = (key: string) => key;
 
     it("are offered on a line alone", () => {
-        expect(names(headerSchema(text, true))).toEqual(["layout", "popup_layout", "title", "icon"]);
+        expect(names(headerSchema(text, true))).toEqual(["layout", "show_item_title", "popup_layout", "title", "icon"]);
         expect(names(headerSchema(text, false))).toEqual(["layout", "title", "icon"]);
-        expect(names(afterSchema(text, true, false))[0]).toBe("show_item_title");
-        expect(names(afterSchema(text, false, false))).not.toContain("show_item_title");
     });
 
     it("are left out of the configuration at their defaults, and the title's switch is kept when turned off", () => {

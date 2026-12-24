@@ -61,7 +61,7 @@
         "popup_layout_helper": "Napautus avaa koko kortin tällä asettelulla",
         "popup_layout_rows": "Rivit",
         "popup_layout_timeline": "Aikajana, jossa päivä on merkkinä",
-        "show_item_title": "Näytä rivin otsikko",
+        "show_item_title": "Näytä otsikko tekstin yläpuolella",
         "show_item_title_helper": "Ilman otsikkoa tekstille jää kaksi riviä. Jos tekstiä ei ole, otsikko näytetään silti.",
         "text": "Rivin teksti",
         "text_helper": "Katkaistun tai taitetun rivin saa auki napauttamalla",

@@ -61,7 +61,7 @@
         "popup_layout_helper": "A tap opens the whole card in this layout",
         "popup_layout_rows": "Rows",
         "popup_layout_timeline": "Timeline, with a date badge",
-        "show_item_title": "Show the item's title",
+        "show_item_title": "Show the title above the text",
         "show_item_title_helper": "Without the title, the text has two lines. If there is no text, the title is shown anyway.",
         "text": "An item's text",
         "text_helper": "Cut or folded, a tap on the text or its chevron opens it",
