@@ -6,10 +6,14 @@ key of your choosing.
 [![GitHub Release][releases-shield]][releases] [![GitHub Release Date][release-date-shield]][releases] [![Downloads][downloads-shield]][releases] [![Marketplace][marketplace-shield]][marketplace] [![License][license-shield]](LICENSE)
 
 <p>
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-light.png#gh-light-mode-only" width="400" alt="Household tasks in three groups, late, today and coming, each with an emoji, whose turn it is and its day">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-dark.png#gh-dark-mode-only" width="400" alt="Household tasks in three groups, late, today and coming, each with an emoji, whose turn it is and its day">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-light.png#gh-light-mode-only" width="400" alt="Town notices as a timeline, each with a date badge, a text cut to two lines and a link, those already over dimmed">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-dark.png#gh-dark-mode-only" width="400" alt="Town notices as a timeline, each with a date badge, a text cut to two lines and a link, those already over dimmed">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-light.png" width="400" alt="Household tasks in three groups, late, today and coming, each with an emoji, whose turn it is and its day">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-light.png" width="400" alt="Town notices as a timeline, each with a date badge, a text cut to two lines and a link, those already over dimmed">
+</picture>
 </p>
 
 ## What is it?
@@ -146,8 +150,10 @@ The time groups still decide which items are shown and how each is set off, so t
 
 With several lists on a card, the headings are the lists, and a list's own groups only decide the order of its items.
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/several-light.png#gh-light-mode-only" width="490" alt="Two lists on one card, household tasks under Home and town notices under Town, with their texts folded away">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/several-dark.png#gh-dark-mode-only" width="490" alt="Two lists on one card, household tasks under Home and town notices under Town, with their texts folded away">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/several-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/several-light.png" width="490" alt="Two lists on one card, household tasks under Home and town notices under Town, with their texts folded away">
+</picture>
 
 ### To-do lists
 
@@ -171,8 +177,10 @@ while some others take no description, no day or no time of day, or let no item 
 tick` an item has no pencil, and only the tick changes anything. On a list that can't be
 changed, and with `editing: none`, the tick only shows whether an item is done.
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-light.png#gh-light-mode-only" width="490" alt="An upkeep to-do list with a round tick and an edit button on each task, in groups for late, today, coming and ticked, the ticked tasks struck through and dimmed">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-dark.png#gh-dark-mode-only" width="490" alt="An upkeep to-do list with a round tick and an edit button on each task, in groups for late, today, coming and ticked, the ticked tasks struck through and dimmed">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/todo-light.png" width="490" alt="An upkeep to-do list with a round tick and an edit button on each task, in groups for late, today, coming and ticked, the ticked tasks struck through and dimmed">
+</picture>
 
 ### Calendars
 
@@ -208,8 +216,10 @@ With `text: fold` an item is a single line until you tap its chevron, and with `
 its heading, which then shows how many items it has. With `text: clamp` only an item whose text was actually cut opens,
 on a tap on the text or its chevron.
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/folded-light.png#gh-light-mode-only" width="490" alt="Notices on one line each under foldable headings with their counts, one heading saying one more was left out">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/folded-dark.png#gh-dark-mode-only" width="490" alt="Notices on one line each under foldable headings with their counts, one heading saying one more was left out">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/folded-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/folded-light.png" width="490" alt="Notices on one line each under foldable headings with their counts, one heading saying one more was left out">
+</picture>
 
 ### Line
 
@@ -220,14 +230,18 @@ its date, and under them its label and text. At the end is how many others wait.
 except what is late, which is a to-do item past its date and anything over whose group has the `warning` or `highlight`
 tone. A list with `hide_more` leaves the number out.
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-light.png#gh-light-mode-only" width="410" alt="The line layout, one row with a town notice, its title and its dates, how many others wait, and the start of its text under them">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-dark.png#gh-dark-mode-only" width="410" alt="The line layout, one row with a town notice, its title and its dates, how many others wait, and the start of its text under them">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-light.png" width="410" alt="The line layout, one row with a town notice, its title and its dates, how many others wait, and the start of its text under them">
+</picture>
 
 With `show_item_title: false` the text has both lines, for a list whose titles say little. An item with neither a label
 nor text shows its title on both, when it is long enough to need them.
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-text-light.png#gh-light-mode-only" width="410" alt="The line layout without the item's title, the town notice's text on two lines beside its dates">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-text-dark.png#gh-dark-mode-only" width="410" alt="The line layout without the item's title, the town notice's text on two lines beside its dates">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-text-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/line-text-light.png" width="410" alt="The line layout without the item's title, the town notice's text on two lines beside its dates">
+</picture>
 
 A tap opens the whole card over the line, in the layout `popup_layout` sets and with the card's other options. A to-do
 item can be ticked on the line itself, unless `editing` is `none`, and the next one takes its place a moment later. With
@@ -349,8 +363,10 @@ lists:
     empty: Nothing to do right now.
 ```
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-light.png#gh-light-mode-only" width="490" alt="The household tasks in three groups, late, today and coming, each with its emoji, whose turn it is and its day, and the windows a month away left out">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-dark.png#gh-dark-mode-only" width="490" alt="The household tasks in three groups, late, today and coming, each with its emoji, whose turn it is and its day, and the windows a month away left out">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/tasks-light.png" width="490" alt="The household tasks in three groups, late, today and coming, each with its emoji, whose turn it is and its day, and the windows a month away left out">
+</picture>
 
 ### Notices as a timeline
 
@@ -402,8 +418,10 @@ lists:
     limit: 5
 ```
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-light.png#gh-light-mode-only" width="490" alt="The town notices as a timeline, each with a date badge, the bridge closure going on, two notices to come, and two that are over dimmed">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-dark.png#gh-dark-mode-only" width="490" alt="The town notices as a timeline, each with a date badge, the bridge closure going on, two notices to come, and two that are over dimmed">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/notices-light.png" width="490" alt="The town notices as a timeline, each with a date badge, the bridge closure going on, two notices to come, and two that are over dimmed">
+</picture>
 
 ### A to-do list
 
@@ -520,8 +538,10 @@ lists:
       name: Coming
 ```
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/calendar-light.png#gh-light-mode-only" width="490" alt="A family's calendar as a timeline with the holidays merged in and a line beside each event, today's choir rehearsal highlighted, then a dentist, the next rehearsal, a cabin weekend over three days and Independence Day with a red line">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/calendar-dark.png#gh-dark-mode-only" width="490" alt="A family's calendar as a timeline with the holidays merged in and a line beside each event, today's choir rehearsal highlighted, then a dentist, the next rehearsal, a cabin weekend over three days and Independence Day with a red line">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/calendar-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/calendar-light.png" width="490" alt="A family's calendar as a timeline with the holidays merged in and a line beside each event, today's choir rehearsal highlighted, then a dentist, the next rehearsal, a cabin weekend over three days and Independence Day with a red line">
+</picture>
 
 A calendar stores an all-day event's end as the day after its last one, so the cabin weekend comes as the 27th to the
 30th. The card shows the days it lasts, the 27th to the 29th. The holiday's line is red, the family's in the theme's
@@ -573,8 +593,10 @@ lists:
       end: attributes.ends
 ```
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/road-works-light.png#gh-light-mode-only" width="490" alt="Three road works under the card's own groups, earlier, now and coming, each with its period and its description">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/road-works-dark.png#gh-dark-mode-only" width="490" alt="Three road works under the card's own groups, earlier, now and coming, each with its period and its description">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/road-works-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/road-works-light.png" width="490" alt="Three road works under the card's own groups, earlier, now and coming, each with its period and its description">
+</picture>
 
 ### Grouped by a key, without dates
 
@@ -615,8 +637,10 @@ lists:
       group: shop
 ```
 
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/shopping-light.png#gh-light-mode-only" width="490" alt="A shopping list in a group for the grocery and one for the hardware store, and stamps, which have no shop, under no heading">
-<img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/shopping-dark.png#gh-dark-mode-only" width="490" alt="A shopping list in a group for the grocery and one for the hardware store, and stamps, which have no shop, under no heading">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/shopping-dark.png">
+  <img src="https://raw.githubusercontent.com/jesmak/lists-card/main/docs/images/shopping-light.png" width="490" alt="A shopping list in a group for the grocery and one for the hardware store, and stamps, which have no shop, under no heading">
+</picture>
 
 Without `group`, the items would be one list grouped by time, all in its now group, as none has a date.
 
