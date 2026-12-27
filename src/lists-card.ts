@@ -2464,7 +2464,6 @@ export class ListsCard extends LitElement {
                 .end {
                     font-size: 12px;
                     font-weight: 500;
-                    line-height: 1.25;
                     white-space: nowrap;
                 }
 

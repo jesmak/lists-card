@@ -4537,7 +4537,6 @@ var ListsCard = class extends i4 {
                 .end {
                     font-size: 12px;
                     font-weight: 500;
-                    line-height: 1.25;
                     white-space: nowrap;
                 }
 
