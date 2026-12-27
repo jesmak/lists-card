@@ -1,4 +1,4 @@
-/*! lists-card 2.0.0 | MIT License */
+/*! lists-card 2.0.1 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -711,7 +711,7 @@ var c4 = e5(class extends i5 {
 });
 
 // src/const.ts
-var CARD_VERSION = "2.0.0";
+var CARD_VERSION = "2.0.1";
 
 // src/editor-parts.ts
 function helperOf(text2, name, title = "") {
@@ -3234,7 +3234,7 @@ var ListsCard = class extends i4 {
                           ${item.label ?? A}${item.label && extra ? " \xB7 " : A}${extra ? b2`<span class="when">${extra}</span>` : A}
                       </div>` : A;
       return b2`<div class=${classes} data-key=${key}>
-                ${this.badge(item)}
+                ${this.badge(item, list)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${this.icon(item, "ti-icon")}${item.title}</div>
                     ${line} ${mode === "fold" ? this.fold(open, text2) : text2}
@@ -3265,7 +3265,7 @@ var ListsCard = class extends i4 {
     const editor = this.editor(list);
     if (this.layoutMode() === "timeline") {
       return b2`<div class=${classes}>
-                ${this.badge(item)}
+                ${this.badge(item, list)}
                 <div class="body">
                     <div class="ti" title=${item.title}>${tick}${item.title}</div>
                     ${editor}
@@ -3513,10 +3513,19 @@ var ListsCard = class extends i4 {
     return start.allDay && away !== 0 && !(away < 0 && item.tone === "warning");
   }
   /**
-   * The day large, or a period's days within one month, the month under it, and the year only when it isn't this
-   * year's. A period across months has no one month to stand under, so it is its first and last day, one over the other.
+   * The badge's year, when it isn't this one. A month's heading over the item already says the year the item starts in,
+   * and the line would make the item taller than the rest, so there it is only a period's end in another year.
    */
-  badge(item) {
+  badgeYear(when, start, list) {
+    const year = this.year(when);
+    const headed = list.group === "month" && this.lists.length === 1;
+    return year === this.thisYear() || headed && year === this.year(start) ? A : b2`<div class="year">${year}</div>`;
+  }
+  /**
+   * The day large, or a period's days within one month, the month under it, and the year when it has to be said. A
+   * period across months has no one month to stand under, so it is its first and last day, one over the other.
+   */
+  badge(item, list) {
     const line = this.accent(item, true);
     const start = item.start ?? item.end;
     if (!start) {
@@ -3527,20 +3536,18 @@ var ListsCard = class extends i4 {
     }
     if (this.acrossMonths(item)) {
       const date = (when) => this.format(when, { day: "numeric", month: "numeric" }).format(when.time);
-      const endYear = this.year(item.end);
       return b2`<div class="badge" title=${this.longWhen(item)}>
                 <div class="end">${date(start)}</div>
                 <div class="end">${date(item.end)}</div>
-                ${endYear === this.thisYear() ? A : b2`<div class="year">${endYear}</div>`} ${line}
+                ${this.badgeYear(item.end, start, list)} ${line}
             </div>`;
     }
     const day = (when) => this.format(when, { day: "numeric" }).format(when.time);
     const days = this.sameMonthDays(item) ? `${day(start)}\u2013${day(item.end)}` : day(start);
-    const year = this.year(start);
     return b2`<div class="badge" title=${this.longWhen(item)}>
             <div class="day">${days}</div>
             <div class="month">${this.format(start, { month: "short" }).format(start.time)}</div>
-            ${year === this.thisYear() ? A : b2`<div class="year">${year}</div>`} ${line}
+            ${this.badgeYear(start, start, list)} ${line}
         </div>`;
   }
   timeZone() {
@@ -4542,7 +4549,7 @@ var ListsCard = class extends i4 {
                     color: var(--secondary-text-color);
                 }
 
-                /* A year is shown only when it isn't this one, and stands out, so a date a year old isn't read as this year's. */
+                /* A year in a badge stands out, so a date a year old isn't read as this year's. */
                 .year {
                     color: var(--lc-warning);
                 }

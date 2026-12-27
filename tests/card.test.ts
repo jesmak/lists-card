@@ -451,6 +451,22 @@ describe("when an item is", () => {
         expect(texts(across, ".lb")).toEqual([]);
     });
 
+    it("has no year in the badge under a month's heading that says it, and has one the heading doesn't say", async () => {
+        const entries = [
+            { title: "Old", start: "2020-03-01" },
+            { title: "Works", start: "2020-03-30", end: "2020-04-02" },
+            { title: "Holiday", start: "2020-12-30", end: "2021-01-02" },
+        ];
+        const list = { entity: "sensor.notices", attribute: "entries", group: "month" as const };
+        const hass = hassWith(sensor("sensor.notices", "Notices", { entries }));
+        const headed = await card(hass, { layout: "timeline", lists: [list] });
+        expect(texts(headed, ".gh-name")).toEqual(["March 2020", "December 2020"]);
+        expect(texts(headed, ".badge > :not(.acc)")).toEqual(["1", "Mar", "3/30", "4/2", "12/30", "1/2", "2021"]);
+        // With several lists the headings are the lists, so no month's heading says the year. What is over is latest first.
+        const several = await card(hass, { layout: "timeline", lists: [list, list] });
+        expect(texts(several, ".badge > .year")).toEqual(["2021", "2020", "2020", "2021", "2020", "2020"]);
+    });
+
     it("is under the title for a period with times, which the badge can't hold", async () => {
         const timed = await timeline([{ title: "Works", start: "2020-03-30T10:00:00Z", end: "2020-04-02T12:00:00Z" }]);
         expect(texts(timed, ".badge .end")).toEqual([]);
